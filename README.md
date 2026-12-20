@@ -16,8 +16,8 @@
 
 | 版本 | 固件羊 | 适合场景 | 下载 |
 |---|---|---|---|
-| V2.3.0 试用 | `3SAGRT` | 新装体验、签名 OTA、USB 重连 | [安装包](https://github.com/DWCD-Bingo/ESP32-PrintBridge/releases/download/v2.3.0/PrintBridge-v2.3.0.zip) · [发布说明](https://github.com/DWCD-Bingo/ESP32-PrintBridge/releases/tag/v2.3.0) |
-| V2.2.0 试用 | `9EH9JZ` | 验证设备识别、导出诊断，无 OTA | [安装包](https://github.com/DWCD-Bingo/ESP32-PrintBridge/releases/download/v2.2.0/PrintBridge-v2.2.0.zip) · [发布说明](https://github.com/DWCD-Bingo/ESP32-PrintBridge/releases/tag/v2.2.0) |
+| V2.3.1 试用 | `3SAGRT` | 新装体验、签名 OTA、USB 重连 | [安装包](https://github.com/DWCD-Bingo/ESP32-PrintBridge/releases/download/v2.3.1/PrintBridge-v2.3.1.zip) · [发布说明](https://github.com/DWCD-Bingo/ESP32-PrintBridge/releases/tag/v2.3.1) |
+| V2.2.1 试用 | `9EH9JZ` | 验证设备识别、导出诊断，无 OTA | [安装包](https://github.com/DWCD-Bingo/ESP32-PrintBridge/releases/download/v2.2.1/PrintBridge-v2.2.1.zip) · [发布说明](https://github.com/DWCD-Bingo/ESP32-PrintBridge/releases/tag/v2.2.1) |
 
 安装助手在压缩包的 `tools/setup.html`。固件码仅用于选版本，热点密码和网页访问码由每块板子生成。HP 打印机运行文件需由用户自行获取，详见教程。
 

@@ -6,7 +6,7 @@ section{border:1px solid #dce3e8;background:white;border-radius:18px;margin:14px
 summary{cursor:pointer;font-weight:650}summary::marker{color:#077962}details p, #stage, #health, #commands {overflow-wrap:anywhere;white-space:pre-line}
 dl{display:grid;grid-template-columns:5em 1fr;gap:6px}dd{margin:0;overflow-wrap:anywhere}dt{color:#61717e}textarea{width:100%;height:10em}#stage{color:#85440d}
 </style>
-<small>ESP32-S3　 /　局域网打印 · V2.3 · 测试版</small><h1>PrintBridge <small> / 1020</small></h1>
+<small>ESP32-S3　 /　局域网打印 · V2.3.1 · 测试版</small><h1>PrintBridge <small> / 1020</small></h1>
 <section id="login"><h3>连接打印机</h3><input id="key" type="password" autocomplete="off" placeholder="输入打印访问码"><button id="enter">进入</button><span id="err"></span></section>
 <main hidden id="panel"><section><b id="state"></b><p id="count" class="hint"></p><div id="banner" aria-live="polite"><b id="phase"></b><div id="lan"></div><a id="addr" hidden></a></div>
 <h3>连接家里的 Wi-Fi</h3><p id="aphelp" class="hint">请连上 HP1020-XXXX 热点，再用浏览器打开 http://192.168.4.1/ 修改配网。</p><div hidden id="setup"><details id="options"><summary>选择或更换网络</summary><div class="row"><select aria-label="附近的无线网络" id="picker"><option value="">选择附近的 Wi-Fi</option></select><button id="refresh">重扫</button></div><small id="scanmsg"></small><input id="ssid" placeholder="或手动输入网络名称" autocapitalize="none" autocorrect="off"><input type="password" id="pass" placeholder="Wi-Fi 密码" autocomplete="off"><button id="save">保存并连接</button><small id="note"></small></details></div></section>
@@ -33,9 +33,9 @@ dl{display:grid;grid-template-columns:5em 1fr;gap:6px}dd{margin:0;overflow-wrap:
 <script>
 /*ENCODER*/
 /*PLUGIN*/
-/*PANEL*/
 const $=id=>document.getElementById(id),say=s=>$('msg').textContent=s;
 let key,ok=false,busy=false,rendered=false,doc=null,ver=0;
+/*PANEL*/
 async function api(url,body){
  const r=await fetch('/'+url,{method:'POST',headers:{'X-Print-Key':key},body});
  if(!r.ok)throw Error(r.status===403?'访问码错误':'请求失败 '+r.status);
