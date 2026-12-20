@@ -59,6 +59,16 @@ flowchart LR
 
 [构建与测试](docs/DEVELOPMENT.md) · [安全说明](SECURITY.md) · [许可证](LICENSE) · [来源与致谢](NOTICE.md)
 
+## 许可与使用限制
+
+项目自有代码采用 [PolyForm Noncommercial License 1.0.0](LICENSE)，**仅限非商业使用**：
+
+- 允许：个人使用、家庭打印、学习研究、实验与业余项目等非商业用途，可免费使用、修改和分发；
+- 禁止：任何商业用途，包括但不限于销售或预装销售本固件及修改版、付费分发、收费安装或维护服务，以及作为商业产品或服务的一部分；
+- 再分发时请随附 LICENSE 与 NOTICE.md。
+
+第三方组件（JBIG-KIT、hp1020-macos-driver 衍生文件、PDF.js、tinf、qrcode-generator、ESP-IDF、mDNS）保留各自原许可，详见[来源与致谢](NOTICE.md)。已发布的 V2.4.2 及更早版本仍按 GPL-2.0-or-later 授权。
+
 ## ☕ 请导演 BINGO 喝杯咖啡
 
 如果你刚刚用手机打出了第一张纸，欢迎用微信请我喝杯咖啡。你的支持会帮我买来更多二手打印机，一台台试，让更多老机器也能连上 Wi-Fi。

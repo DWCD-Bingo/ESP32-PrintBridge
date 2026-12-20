@@ -1,5 +1,9 @@
 # 版本记录
 
+## 许可变更（未发布）
+
+- 项目自有代码自本变更起改用 PolyForm Noncommercial License 1.0.0：允许个人、学习、研究等非商业用途，禁止任何商业用途。已发布的 2.4.2 及更早版本仍为 GPL-2.0-or-later。第三方组件（JBIG-KIT、hp1020-macos-driver 衍生文件、PDF.js、tinf、qrcode-generator、ESP-IDF、mDNS）保留原许可，详见 LICENSE 与 NOTICE.md。
+
 ## 2.4.2 · 可选更新
 
 - 管理页底部新增「☕ 支持作者」。点击后才从开发板加载微信赞赏码，不依赖外网，不自动弹出，不在打印纸上添加内容。

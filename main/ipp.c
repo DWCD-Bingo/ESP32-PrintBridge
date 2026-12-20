@@ -1,4 +1,4 @@
-// GPL-2.0-or-later. Small driverless IPP endpoint for a trusted LAN.
+// PolyForm-Noncommercial-1.0.0 (see LICENSE). Small driverless IPP endpoint for a trusted LAN.
 #include <stdint.h>
 #include <stdbool.h>
 #include <stdatomic.h>
