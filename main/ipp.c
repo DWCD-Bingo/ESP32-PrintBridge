@@ -45,6 +45,16 @@ void metrics(int *out){
 }
 #endif
 static atomic_flag lock=ATOMIC_FLAG_INIT;
+#ifdef ESP_PLATFORM
+bool maintenance_begin(void){
+ if(atomic_flag_test_and_set(&lock))return false;
+ if(js==3&&now()-created>120){js=8;done=now();busy=false;}
+ int mode=status();
+ if(busy||mode==3||mode==1){atomic_flag_clear(&lock);return false;}
+ return true;
+}
+void maintenance_end(void){atomic_flag_clear(&lock);}
+#endif
 static bool ready(void){int s=status();return s==2||s==6;}
 bool web_submit(U *p,size_t n){
  if(atomic_flag_test_and_set(&lock))return false;

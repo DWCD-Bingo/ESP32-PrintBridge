@@ -1,6 +1,8 @@
 let lastReport;
 function showDevice(v){
  const d=v.diagnostics;lastReport=d;
+ $('slot').textContent='V'+d.version+' · '+d.partition+' · Wi-Fi 断线 '+d.wifiLosses+' 次 · DHCP 重试 '+d.dhcpRetries+' 次';
+ $('upgrade').disabled=!v.ap||v.native_busy||[1,3].includes(v.state)||busy;
  $('stage').textContent=d.stage;
  $('device').textContent=[d.manufacturer,d.model].filter(Boolean).join(' ')||'暂无型号';
  $('usb').textContent=d.usb||'尚未枚举';
@@ -27,4 +29,15 @@ $('import1020').onclick=async()=>{
   $('result').textContent=await api('runtime',b);
  }catch(e){$('result').textContent=e.message}
  finally{busy=false;await state()}
+};
+
+$('upgrade').onclick=async()=>{
+ const file=$('release').files[0],out=$('upgradeStatus');
+ if(busy||polling){out.textContent='正在读取状态，请稍后重试';return}
+ if(!file||!file.name.endsWith('.ota')||file.size>0x3f0080){out.textContent='请选择签名 .ota 文件';return}
+ if(!confirm('将校验并安装 '+file.name+'，成功后自动重启。继续吗？'))return;
+ busy=true;controls();$('upgrade').disabled=true;out.textContent='正在写入备用分区，请保持供电…';
+ try{out.textContent=await api('update',file)}
+ catch(e){out.textContent='连接已中断，请重新连接并检查版本，无法确认升级结果'}
+ finally{busy=false;setTimeout(state,4000)}
 };

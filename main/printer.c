@@ -23,7 +23,7 @@ static usb_host_client_handle_t cl;
 static usb_device_handle_t dev;
 static usb_transfer_t *x;
 static int addr,iface,ep;
-static bool done,removed;
+static bool done,removed,claimed,pending;
 static QueueHandle_t queue;
 typedef struct { uint8_t *p; size_t n; } page_t;
 enum {OFF,START,READY,PRINT,FAIL,WRONG,SENT,NEED_DATA};
@@ -45,11 +45,12 @@ static void client(const usb_host_client_event_msg_t *m,void *arg){
  if(m->event==USB_HOST_CLIENT_EVENT_NEW_DEV&&!dev)addr=m->new_dev.address;
  if(m->event==USB_HOST_CLIENT_EVENT_DEV_GONE && m->dev_gone.dev_hdl==dev)removed=true;
 }
-static void complete(usb_transfer_t *t){done=true;}
+static void complete(usb_transfer_t *t){pending=false;done=true;}
 static bool transfer(bool ctrl,int len){
  done=false;x->num_bytes=len;x->bEndpointAddress=ctrl?0:ep;
  esp_err_t e=ctrl?usb_host_transfer_submit_control(cl,x):usb_host_transfer_submit(x);
  if(e!=ESP_OK)return false;
+ pending=true;
  int64_t limit=esp_timer_get_time()+30000000;
  while(!done&&!removed && esp_timer_get_time()<limit)usb_host_client_handle_events(cl,20);
  return done&&!removed&&x->status==USB_TRANSFER_STATUS_COMPLETED&&(ctrl||x->actual_num_bytes==len);
@@ -105,6 +106,7 @@ static int init_device(int a){
  if(!ep){stage("未找到标准 USB 打印接口或输出端点");return WRONG;}
  stage("申请打印接口");
  if(usb_host_interface_claim(cl,dev,iface,0)!=ESP_OK)return FAIL;
+ claimed=true;
  stage("分配 USB 缓冲区");
  if(usb_host_transfer_alloc(4096,0,&x)!=ESP_OK)return FAIL;
  x->device_handle=dev;x->callback=complete;
@@ -112,6 +114,21 @@ static int init_device(int a){
  int id=identify();
  if(!supported(&device)){stage("未适配，仅识别，不发送打印数据");return WRONG;}
  return prepare(id);
+}
+static bool detach(void){
+ // A transfer belongs to the host until its completion callback has run.
+ if(pending)return false;
+ if(claimed){
+  if(usb_host_interface_release(cl,dev,iface)!=ESP_OK)return false;
+  claimed=false;
+ }
+ if(x){if(usb_host_transfer_free(x)!=ESP_OK)return false;x=NULL;}
+ if(usb_host_device_close(cl,dev)!=ESP_OK)return false;
+ dev=NULL;removed=false;ep=iface=0;device=(usb_report_t){.iface=-1};
+ stage("已断开，等待重新连接");
+ uint8_t addrs[4];int count=0;
+ if(usb_host_device_addr_list_fill(4,addrs,&count)==ESP_OK&&count>0)addr=addrs[0];
+ return true;
 }
 static void printer(void *arg){
  stage("启动 USB 主机");
@@ -123,7 +140,12 @@ static void printer(void *arg){
  stage("等待 USB 打印机");
  for(;;){
   usb_host_client_handle_events(cl,10);
-  if(removed){state=OFF;vTaskDelay(300);esp_restart();}
+  if(removed){
+   state=OFF;
+   page_t orphan;
+   if(xQueueReceive(queue,&orphan,0))free(orphan.p);
+   if(!detach()){vTaskDelay(pdMS_TO_TICKS(30));continue;}
+  }
   if(addr&&!dev){int a=addr;addr=0;state=START;state=init_device(a);}
   if(state==NEED_DATA&&hp_installed()&&!removed){state=START;state=prepare(identify());}
   page_t pg;

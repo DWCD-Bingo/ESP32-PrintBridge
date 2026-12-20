@@ -1,6 +1,8 @@
 #include "esp_timer.h"
 #include "freertos/semphr.h"
+#include "esp_ota_ops.h"
 static volatile bool online,trying,linked;
+static volatile unsigned lost,dhcp_retries;
 static volatile unsigned reason,start_sec;
 static SemaphoreHandle_t config_lock;
 static unsigned seconds(void){return esp_timer_get_time()/1000000;}
@@ -12,6 +14,7 @@ static void event(void *ctx,esp_event_base_t base,int32_t id,void *p){
  }else if(base==IP_EVENT){online=false;linked=false;}
  else if(id==WIFI_EVENT_STA_CONNECTED){linked=true;reason=0;start_sec=seconds();}
  else if(id==WIFI_EVENT_STA_DISCONNECTED){
+  if(online)lost++;
   online=linked=false;
   unsigned why=((wifi_event_sta_disconnected_t*)p)->reason;
   if(why!=WIFI_REASON_ASSOC_LEAVE&&why!=WIFI_REASON_AUTH_LEAVE)reason=why;
@@ -20,6 +23,10 @@ static void event(void *ctx,esp_event_base_t base,int32_t id,void *p){
 static void connect_loop(void *p){
  for(;;){
   if(xSemaphoreTake(config_lock,pdMS_TO_TICKS(1000))){
+   if(trying&&!online&&linked&&seconds()-start_sec>=30){
+    dhcp_retries++;start_sec=seconds();
+    esp_wifi_disconnect();linked=false;
+   }
    if(trying&&!online&&!linked && (!start_sec||seconds()-start_sec>=12)){
     start_sec=seconds();esp_wifi_connect();
    }
@@ -83,6 +90,12 @@ static esp_err_t report(httpd_req_t *r,bool hotspot){
  const char *phase=ip.ip.addr?"online":!trying?"idle":linked?"dhcp":reason?"retry":"joining";
  cJSON_AddStringToObject(res,"phase",phase);
  diagnostics(res,phase,reason);
+ cJSON *diag=cJSON_GetObjectItem(res,"diagnostics");
+ if(diag){
+  cJSON_AddNumberToObject(diag,"wifiLosses",lost);
+  cJSON_AddNumberToObject(diag,"dhcpRetries",dhcp_retries);
+  cJSON_AddStringToObject(diag,"partition",esp_ota_get_running_partition()->label);
+ }
  cJSON_AddNumberToObject(res,"elapsed",seconds()-start_sec);
  cJSON_AddNumberToObject(res,"reason",reason);
  return json_reply(r,res);

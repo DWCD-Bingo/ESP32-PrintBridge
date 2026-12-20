@@ -30,6 +30,7 @@ static esp_err_t resp(httpd_req_t *r,const char *msg){
  httpd_resp_set_type(r,"text/plain; charset=utf-8");
  return httpd_resp_sendstr(r,msg);
 }
+#include "update.h"
 static esp_err_t handler(httpd_req_t *r){
  if(r->method==HTTP_GET){
   const uint8_t *b=web,*e=web_end;
@@ -44,6 +45,7 @@ static esp_err_t handler(httpd_req_t *r){
  char pass[24]={0};
  if(httpd_req_get_hdr_value_str(r,"X-Print-Key",pass,sizeof pass)!=ESP_OK||strcmp(pass,pin))
   return httpd_resp_send_err(r,HTTPD_403_FORBIDDEN,"PIN");
+ if(!strcmp(r->uri,"/update"))return update(r);
  if(!strcmp(r->uri,"/state"))return report(r,from_ap(r));
  if(!strcmp(r->uri,"/scan")){
   if(!from_ap(r))return httpd_resp_send_err(r,HTTPD_403_FORBIDDEN,"AP required");
@@ -108,7 +110,7 @@ void app_main(void){
  ESP_ERROR_CHECK(xTaskCreate(connect_loop,"join",4096,NULL,2,NULL)==pdPASS?ESP_OK:ESP_ERR_NO_MEM);
  httpd_config_t h=HTTPD_DEFAULT_CONFIG();h.stack_size=12288;h.max_uri_handlers=12;h.lru_purge_enable=true;h.recv_wait_timeout=15;
  httpd_handle_t server;ESP_ERROR_CHECK(httpd_start(&server,&h));
- const char *urls[]={"/","/pdf.mjs","/worker.mjs","/wifi","/state","/print","/scan","/runtime"};
+ const char *urls[]={"/","/pdf.mjs","/worker.mjs","/wifi","/state","/print","/scan","/runtime","/update"};
  for(int i=0;i<sizeof urls/sizeof urls[0];i++){
   httpd_uri_t route={.uri=urls[i],.method=i<3?HTTP_GET:HTTP_POST,.handler=handler};
   ESP_ERROR_CHECK(httpd_register_uri_handler(server,&route));
@@ -121,6 +123,8 @@ void app_main(void){
  extern bool start_ipp(void);
  extern void advertise(bool);
  bool live=start_ipp();
+ vTaskDelay(pdMS_TO_TICKS(1500));
+ confirm_start(live);
  for(;;){
   int mode=status();
   if(live)advertise(mode==2||mode==3||mode==6);

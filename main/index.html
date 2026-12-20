@@ -6,7 +6,7 @@ section{border:1px solid #dce3e8;background:white;border-radius:18px;margin:14px
 summary{cursor:pointer;font-weight:650}summary::marker{color:#077962}details p, #stage, #health, #commands {overflow-wrap:anywhere;white-space:pre-line}
 dl{display:grid;grid-template-columns:5em 1fr;gap:6px}dd{margin:0;overflow-wrap:anywhere}dt{color:#61717e}textarea{width:100%;height:10em}#stage{color:#85440d}
 </style>
-<small>ESP32-S3　 /　局域网打印 · V2.2 · 测试版</small><h1>PrintBridge <small> / 1020</small></h1>
+<small>ESP32-S3　 /　局域网打印 · V2.3 · 测试版</small><h1>PrintBridge <small> / 1020</small></h1>
 <section id="login"><h3>连接打印机</h3><input id="key" type="password" autocomplete="off" placeholder="输入打印访问码"><button id="enter">进入</button><span id="err"></span></section>
 <main hidden id="panel"><section><b id="state"></b><p id="count" class="hint"></p><div id="banner" aria-live="polite"><b id="phase"></b><div id="lan"></div><a id="addr" hidden></a></div>
 <h3>连接家里的 Wi-Fi</h3><p id="aphelp" class="hint">请连上 HP1020-XXXX 热点，再用浏览器打开 http://192.168.4.1/ 修改配网。</p><div hidden id="setup"><details id="options"><summary>选择或更换网络</summary><div class="row"><select aria-label="附近的无线网络" id="picker"><option value="">选择附近的 Wi-Fi</option></select><button id="refresh">重扫</button></div><small id="scanmsg"></small><input id="ssid" placeholder="或手动输入网络名称" autocapitalize="none" autocorrect="off"><input type="password" id="pass" placeholder="Wi-Fi 密码" autocomplete="off"><button id="save">保存并连接</button><small id="note"></small></details></div></section>
@@ -19,13 +19,17 @@ dl{display:grid;grid-template-columns:5em 1fr;gap:6px}dd{margin:0;overflow-wrap:
 <small>导出后请先检查内容，再到 GitHub 提交适配申请。仅包含设备与运行状态。</small>
 <button id="export">导出诊断 JSON</button><textarea id="review" readonly hidden></textarea>
 </details></section>
-<!--UPDATE-->
+<section><details><summary>固件升级</summary>
+<p class="hint" id="slot"></p>
+<p>请先完成打印，连上板子热点后打开 192.168.4.1，选择本项目的签名 .ota 文件。升级中请勿断电。</p>
+<input id="release" type="file" accept=".ota"><button id="upgrade" disabled>验证并安装</button>
+<p id="upgradeStatus" role="status"></p></details></section>
 <section><h3>单页打印</h3><small>A4 · 黑白 · 文件仅在当前浏览器中转换</small>
 <input type="file" id="file" accept="image/jpeg,image/png,application/pdf"><div id="pages" hidden>页码 <input type="number" id="pg" value="1" min="1"> / <span id="total"></span></div>
 <button id="test">预览测试页</button>
 <canvas id="paper" width="2480" height="3508"></canvas>
 <button disabled id="go">打印当前页</button><div id="msg"></div></section>
-<small>断开打印机后开发板会重启。上传启动固件后约需 42 秒。传输完成后请检查实际出纸。</small></main>
+<small>可断开并重新连接 USB 打印机。上传启动固件后约需 42 秒。传输完成后请检查实际出纸。</small></main>
 <script>
 /*ENCODER*/
 /*PLUGIN*/
