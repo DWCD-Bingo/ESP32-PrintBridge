@@ -30,9 +30,20 @@ const env=vm.createContext({document:{addEventListener(){},getElementById:id=>el
  clearTimeout(){},AbortController,console,TextDecoder,TextEncoder,fetch,Blob,URL,DecompressionStream,confirm:()=>true});
 vm.runInContext(js,env);
 (async()=>{
+ el.supportBox.showModal=function(){this.open=true};
+ el.supportBox.close=function(){this.open=false};
+ el.supportOpen.onclick();assert.equal(el.supportImage.src,undefined);
  el.key.value='wrong';await el.enter.onclick();assert.equal(el.login.hidden,false);
  el.key.value='correct';await el.enter.onclick();await new Promise(setImmediate);
  assert.equal(el.login.hidden,true);assert.equal(el.panel.hidden,false);
+ assert.equal(el.supportImage.src,undefined);
+ const sentBeforeCoffee=sent.length;
+ el.supportOpen.onclick();
+ assert.equal(el.supportImage.src,'/bingo-wechat.jpg');
+ assert.equal(el.supportBox.open,true);
+ el.supportClose.onclick();assert.equal(el.supportBox.open,false);
+ assert.equal(sent.length,sentBeforeCoffee);
+ console.log('Coffee dialog lazy-loads on demand without a print submission');
  assert.equal(el.picker.options[1].value,'LabTest');assert.equal(el.go.disabled,true);
  el.picker.value='LabTest';el.picker.onchange();el.pass.value='mock-password';await el.save.onclick();
  assert.equal(el.addr.href,'http://10.0.0.10/');

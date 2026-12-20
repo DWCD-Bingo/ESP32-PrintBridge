@@ -15,6 +15,8 @@ extern int status(void),jobs(void);
 extern void start_printer(void);
 #define ASSET(x) extern const uint8_t x[] asm("_binary_"#x"_gz_start"), x##_end[] asm("_binary_"#x"_gz_end")
 ASSET(web); ASSET(pdf); ASSET(worker);
+extern const uint8_t coffee_start[] asm("_binary_bingo_wechat_jpg_start");
+extern const uint8_t coffee_end[] asm("_binary_bingo_wechat_jpg_end");
 static esp_netif_t *sta,*ap;
 static volatile bool portal_dns_ok;
 #include "network.h"
@@ -75,6 +77,12 @@ static esp_err_t resp(httpd_req_t *r,const char *msg){
  return httpd_resp_sendstr(r,msg);
 }
 #include "update.h"
+// Serve the original JPEG only on demand, independently of the print canvas.
+static esp_err_t coffee_image(httpd_req_t *r){
+ httpd_resp_set_type(r,"image/jpeg");
+ httpd_resp_set_hdr(r,"Cache-Control","private, max-age=86400");
+ return httpd_resp_send(r,(const char *)coffee_start,coffee_end-coffee_start);
+}
 static esp_err_t handler(httpd_req_t *r){
  if(r->method==HTTP_GET){
   const uint8_t *b=web,*e=web_end;
@@ -232,13 +240,15 @@ void app_main(void){
  ESP_ERROR_CHECK(esp_wifi_start());esp_wifi_set_ps(WIFI_PS_NONE);
  wifi_config_t s={0};esp_wifi_get_config(WIFI_IF_STA,&s);trying=s.sta.ssid[0]!=0;
  ESP_ERROR_CHECK(xTaskCreate(connect_loop,"join",4096,NULL,2,NULL)==pdPASS?ESP_OK:ESP_ERR_NO_MEM);
- httpd_config_t h=HTTPD_DEFAULT_CONFIG();h.stack_size=16384;h.max_uri_handlers=14;h.lru_purge_enable=true;h.recv_wait_timeout=15;h.uri_match_fn=httpd_uri_match_wildcard;
+ httpd_config_t h=HTTPD_DEFAULT_CONFIG();h.stack_size=16384;h.max_uri_handlers=16;h.lru_purge_enable=true;h.recv_wait_timeout=15;h.uri_match_fn=httpd_uri_match_wildcard;
  httpd_handle_t server;ESP_ERROR_CHECK(httpd_start(&server,&h));
  const char *urls[]={"/","/pdf.mjs","/worker.mjs","/wifi","/state","/print","/scan","/runtime","/update","/driver","/ota_online","/driver_cancel"};
  for(int i=0;i<sizeof urls/sizeof urls[0];i++){
   httpd_uri_t route={.uri=urls[i],.method=i<3?HTTP_GET:HTTP_POST,.handler=handler};
   ESP_ERROR_CHECK(httpd_register_uri_handler(server,&route));
  }
+ httpd_uri_t coffee={.uri="/bingo-wechat.jpg",.method=HTTP_GET,.handler=coffee_image};
+ ESP_ERROR_CHECK(httpd_register_uri_handler(server,&coffee));
  httpd_uri_t portal={.uri="/*",.method=HTTP_GET,.handler=portal_redirect};
  ESP_ERROR_CHECK(httpd_register_uri_handler(server,&portal));
  portal_start();

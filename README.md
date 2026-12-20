@@ -4,17 +4,17 @@
 
 没有无线功能的 USB 打印机，也可以从手机和电脑直接打印。这个项目在 ESP32-S3 上完成局域网发现、栅格处理、压缩和 USB 传输。打印时不用一直开着电脑，不需要拆打印机、焊接或画 PCB。
 
-**V2.4.1 正式版** 主要适配 HP LaserJet 1020 Plus。使用带原生 USB OTG 的 ESP32-S3 N16R8。仅限可信局域网。
+**V2.4.2** 主要适配 HP LaserJet 1020 Plus。使用带原生 USB OTG 的 ESP32-S3 N16R8。仅限可信局域网。
 
-[固件羊 · C9KRM3](https://easyhey.com/share/C9KRM3) · [下载正式版](https://github.com/DWCD-Bingo/ESP32-PrintBridge/releases/tag/v2.4.1) · [支持的打印机](compatibility/README.md) · [申请适配或反馈实测](https://github.com/DWCD-Bingo/ESP32-PrintBridge/issues/new/choose) · [参与共建](CONTRIBUTING.md)
+[固件羊 V2.4.1 · C9KRM3](https://easyhey.com/share/C9KRM3) · [下载正式版](https://github.com/DWCD-Bingo/ESP32-PrintBridge/releases/tag/v2.4.2) · [支持的打印机](compatibility/README.md) · [申请适配或反馈实测](https://github.com/DWCD-Bingo/ESP32-PrintBridge/issues/new/choose) · [参与共建](CONTRIBUTING.md)
 
-## V2.4.1 首个公开版
+## 最新版 V2.4.2
 
 | 文件 | 用途 |
 |---|---|
-| [完整固件包](https://github.com/DWCD-Bingo/ESP32-PrintBridge/releases/download/v2.4.1/PrintBridge-v2.4.1.zip) | ESP32-S3 N16R8 固件、工具和校验清单 |
-| [签名 OTA](https://github.com/DWCD-Bingo/ESP32-PrintBridge/releases/download/v2.4.1/PrintBridge-v2.4.1.ota) | 家庭局域网和设备热点均可在网页直接上传。保留签名、完整性、芯片、工程和版本校验 |
-| [源码](https://github.com/DWCD-Bingo/ESP32-PrintBridge/releases/download/v2.4.1/PrintBridge-v2.4.1-source.zip) | 与本次固件对应的源码、组件版本和测试 |
+| [完整固件包](https://github.com/DWCD-Bingo/ESP32-PrintBridge/releases/download/v2.4.2/PrintBridge-v2.4.2.zip) | ESP32-S3 N16R8 固件、工具和校验清单 |
+| [签名 OTA](https://github.com/DWCD-Bingo/ESP32-PrintBridge/releases/download/v2.4.2/PrintBridge-v2.4.2.ota) | 家庭局域网和设备热点均可在网页直接上传。保留签名、完整性、芯片、工程和版本校验 |
+| [源码](https://github.com/DWCD-Bingo/ESP32-PrintBridge/releases/download/v2.4.2/PrintBridge-v2.4.2-source.zip) | 与本次固件对应的源码、组件版本和测试 |
 
 默认热点为 `HP1020-Setup`，热点密码和网页访问码均为 `12345678`。所有设备共用默认凭据，仅限可信网络使用。请勿向公网开放设备。HP 插件和打印机启动文件不随固件分发。
 
@@ -58,3 +58,11 @@ flowchart LR
 | `.github/` | 适配、实测、故障与合并请求模板 |
 
 [构建与测试](docs/DEVELOPMENT.md) · [安全说明](SECURITY.md) · [许可证](LICENSE) · [来源与致谢](NOTICE.md)
+
+## ☕ 请导演 BINGO 喝杯咖啡
+
+如果你刚刚用手机打出了第一张纸，欢迎用微信请我喝杯咖啡。你的支持会帮我买来更多二手打印机，一台台试，让更多老机器也能连上 Wi-Fi。
+
+<img src="assets/bingo-wechat.jpg" alt="导演 BINGO 的微信赞赏码" width="260">
+
+赞赏随心。给项目点一颗 ⭐ Star，或[分享你的机型和出纸结果](https://github.com/DWCD-Bingo/ESP32-PrintBridge/issues/new/choose)，也能帮到下一位手里有同款打印机的人。

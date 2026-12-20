@@ -23,7 +23,7 @@ for item in sources:
         (path.suffix in ('.key','.pem','.fw','.plugin','.bin','.ota','.zip') and item!='main/release.pem') or
         (a.key and path.resolve()==a.key.resolve())):
         raise SystemExit('Unexpected source file: '+item)
-required={'main/driver_fetch.c','main/ota_verify.h','main/ota_online.c','main/portal.h','main/qr.min.js',
+required={'assets/bingo-wechat.jpg','main/driver_fetch.c','main/ota_verify.h','main/ota_online.c','main/portal.h','main/qr.min.js',
           'main/release.pem','main/tinf/tinf.h','main/drivers/known.h','licenses/qrcode-generator.txt',
           'main/index.html','tools/install.py','tests/regressions.py','CMakeLists.txt','sdkconfig','dependencies.lock'}
 required.update('main/'+f for f in re.findall(r'"([^"]+\.c)"',(root/'main/CMakeLists.txt').read_text()))
@@ -33,6 +33,8 @@ for f in ('images','tools','licenses','compatibility'): (dst/f).mkdir(exist_ok=T
 b=root/'build'
 if (b/'hp1020lan.bin').read_bytes()[48:80].split(b'\0')[0].decode()!=ver:raise ValueError("Build version mismatch")
 app=(b/'hp1020lan.bin').read_bytes()
+if (root/'assets/bingo-wechat.jpg').read_bytes() not in app:
+    raise SystemExit('Embedded support image mismatch')
 subprocess.run([sys.executable,'package.py'],cwd=root,check=True)
 web=(root/'main/web.gz').read_bytes()
 if web not in app or ('V'+ver+' ·').encode() not in gzip.decompress(web):
