@@ -23,6 +23,8 @@ tests/make
 tests/large
 tests/golden
 tests/identity
+tests/portal
+tests/known
 tests/*.raw
 tests/*.pwg
 tests/*.urf

@@ -15,7 +15,7 @@ typedef struct {
 } usb_report_t;
 #include "drivers/registry.h"
 static inline bool supported(const usb_report_t *d){
- return driver_for(d->vendor,d->product)==DRIVER_HP1020;
+ return driver_for(d->vendor,d->product)!=DRIVER_NONE;
 }
 static inline bool parse_id(printer_id_t *dst,const uint8_t *p,size_t len){
  *dst=(printer_id_t){0};
@@ -43,7 +43,8 @@ static inline bool parse_id(printer_id_t *dst,const uint8_t *p,size_t len){
  return dst->make[0]||dst->model[0]||dst->commands[0]||dst->started;
 }
 void get_report(usb_report_t *);
-bool hp_installed(void);
-bool hp_store(const uint8_t *,size_t);
-const uint8_t *hp_data(void);
-#define HP_BYTES 128999
+bool hp_installed(driver_id_t);
+bool hp_any_installed(void);
+bool hp_store(driver_id_t,const uint8_t *,size_t);
+uint8_t *hp_copy(driver_id_t id,size_t size);
+const char *hp_installed_key(void);

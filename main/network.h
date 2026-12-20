@@ -6,6 +6,89 @@ static volatile unsigned lost,dhcp_retries;
 static volatile unsigned reason,start_sec;
 static SemaphoreHandle_t config_lock;
 static unsigned seconds(void){return esp_timer_get_time()/1000000;}
+// Driver the user allowed us to fetch automatically after Wi-Fi comes up.
+// 0 none, 1 pending, 2 fetching, 3 done, 4 error. The pending key is kept in NVS
+// so a power loss between saving Wi-Fi and going online still finishes the job.
+static char auto_key[12]="",auto_msg[160]="";
+static uint8_t auto_state;
+static unsigned auto_generation,auto_fails;
+static bool auto_worker;
+extern bool driver_fetch(driver_id_t,unsigned,char*,size_t);
+static bool auto_save(const char *key){
+ nvs_handle_t h;
+ if(nvs_open("printbridge",NVS_READWRITE,&h)!=ESP_OK)return false;
+ esp_err_t err=*key?nvs_set_str(h,"auto",key):nvs_erase_key(h,"auto");
+ if(err==ESP_ERR_NVS_NOT_FOUND&&!*key)err=ESP_OK;
+ if(err==ESP_OK)err=nvs_commit(h);
+ nvs_close(h);
+ return err==ESP_OK;
+}
+// Caller holds config_lock. A later request supersedes any in-flight download.
+static bool auto_set(const char *key){
+ const driver_entry_t *e=driver_from_key(key);
+ if(key&&*key&&(!e||!e->needs_fw))return false;
+ bool pending=e&&!hp_installed(e->id);
+ if(pending&&!auto_worker)return false;
+ if(!auto_save(pending?e->key:""))return false;
+ auto_generation++;auto_fails=0;auto_msg[0]=0;
+ auto_state=pending?1:e?3:0;
+ snprintf(auto_key,sizeof auto_key,"%s",e?e->key:"");
+ return true;
+}
+static void auto_init(void){
+ nvs_handle_t h;char key[12]={0};size_t n=sizeof key;
+ if(nvs_open("printbridge",NVS_READONLY,&h)!=ESP_OK)return;
+ bool ok=nvs_get_str(h,"auto",key,&n)==ESP_OK;
+ nvs_close(h);
+ if(!ok)return;
+ const driver_entry_t *e=driver_from_key(key);
+ if(e&&e->needs_fw&&!hp_installed(e->id)){
+  snprintf(auto_key,sizeof auto_key,"%s",e->key);auto_state=1;auto_generation++;
+ }else if(!auto_save(""))ESP_LOGW("LAN","cannot clear saved download request");
+}
+bool driver_commit(unsigned generation,driver_id_t id,const uint8_t *buf,size_t n){
+ xSemaphoreTake(config_lock,portMAX_DELAY);
+ const driver_entry_t *requested=driver_from_key(auto_key);
+ bool ok=auto_generation==generation&&auto_state==2&&requested&&requested->id==id&&hp_store(id,buf,n);
+ xSemaphoreGive(config_lock);
+ return ok;
+}
+static void auto_loop(void *arg){
+ for(;;){
+  const driver_entry_t *e=NULL;
+  xSemaphoreTake(config_lock,portMAX_DELAY);
+  unsigned gen=auto_generation;
+  if(online&&auto_state==1&&(e=driver_from_key(auto_key)))auto_state=2;
+  xSemaphoreGive(config_lock);
+  if(e){
+   char msg[160]={0};
+   bool ok=driver_fetch(e->id,gen,msg,sizeof msg),retry=false;
+   xSemaphoreTake(config_lock,portMAX_DELAY);
+   if(gen==auto_generation){
+    snprintf(auto_msg,sizeof auto_msg,"%s",msg);
+    if(ok||(online&&++auto_fails>=3)){
+     auto_state=ok?3:4;
+     if(!auto_save("")){
+      auto_state=4;
+      snprintf(auto_msg,sizeof auto_msg,"清除待下载记录失败，请重新保存配网设置");
+     }
+    }else{auto_state=1;retry=true;}
+   }
+   xSemaphoreGive(config_lock);
+   if(retry)vTaskDelay(pdMS_TO_TICKS(4000));
+  }
+  vTaskDelay(pdMS_TO_TICKS(1000));
+ }
+}
+static void auto_report(cJSON *diag){
+ xSemaphoreTake(config_lock,portMAX_DELAY);
+ const char *st=auto_state==1?"pending":auto_state==2?"fetching":auto_state==3?"done":auto_state==4?"error":"";
+ cJSON_AddStringToObject(diag,"autoDriver",st);
+ cJSON_AddStringToObject(diag,"autoKey",auto_state?auto_key:"");
+ cJSON_AddStringToObject(diag,"autoMsg",auto_state?auto_msg:"");
+ cJSON_AddNumberToObject(diag,"autoGeneration",auto_generation);
+ xSemaphoreGive(config_lock);
+}
 static void event(void *ctx,esp_event_base_t base,int32_t id,void *p){
  if(base==IP_EVENT && id==IP_EVENT_STA_GOT_IP){
   online=linked=true;reason=0;
@@ -20,9 +103,57 @@ static void event(void *ctx,esp_event_base_t base,int32_t id,void *p){
   if(why!=WIFI_REASON_ASSOC_LEAVE&&why!=WIFI_REASON_AUTH_LEAVE)reason=why;
  }
 }
+// A failed change from a working LAN must not strand the device.
+// Keep a fallback only until the replacement obtains a DHCP lease.
+static wifi_config_t fallback;
+static bool trial;
+static volatile bool wifi_recovered;
+static unsigned trial_started;
+static bool save_fallback(bool save){
+ nvs_handle_t h;
+ if(nvs_open("printbridge",NVS_READWRITE,&h)!=ESP_OK)return false;
+ esp_err_t err=save?nvs_set_blob(h,"last_sta",&fallback,sizeof fallback):nvs_erase_key(h,"last_sta");
+ if(err==ESP_ERR_NVS_NOT_FOUND&&!save)err=ESP_OK;
+ if(err==ESP_OK)err=nvs_commit(h);
+ nvs_close(h);return err==ESP_OK;
+}
+static bool restore_wifi(void){
+ if(esp_wifi_set_config(WIFI_IF_STA,&fallback)!=ESP_OK)return false;
+ trial=false;wifi_recovered=true;
+ if(!save_fallback(false))ESP_LOGW("LAN","cannot clear Wi-Fi fallback");
+ memset(&fallback,0,sizeof fallback);
+ return true;
+}
+static void recover_wifi_on_boot(void){
+ nvs_handle_t h;size_t n=sizeof fallback;
+ if(nvs_open("printbridge",NVS_READONLY,&h)!=ESP_OK)return;
+ bool found=nvs_get_blob(h,"last_sta",&fallback,&n)==ESP_OK&&n==sizeof fallback;
+ nvs_close(h);
+ if(found&&!restore_wifi())ESP_LOGW("LAN","cannot restore Wi-Fi fallback");
+}
+static bool change_wifi(wifi_config_t *c){
+ if(!trial&&online){
+  if(esp_wifi_get_config(WIFI_IF_STA,&fallback)!=ESP_OK||!save_fallback(true))return false;
+  trial=true;
+ }
+ trial_started=seconds();wifi_recovered=false;
+ trying=false;online=linked=false;esp_wifi_disconnect();
+ bool ok=esp_wifi_set_config(WIFI_IF_STA,c)==ESP_OK;
+ if(!ok&&trial)restore_wifi();
+ reason=0;start_sec=seconds();trying=ok||wifi_recovered;
+ if(trying)esp_wifi_connect();
+ return ok;
+}
 static void connect_loop(void *p){
  for(;;){
   if(xSemaphoreTake(config_lock,pdMS_TO_TICKS(1000))){
+   if(trial&&online&&save_fallback(false)){
+    trial=false;memset(&fallback,0,sizeof fallback);
+   }
+   if(trial&&!online&&seconds()-trial_started>=65){
+    esp_wifi_disconnect();linked=false;
+    if(restore_wifi()){reason=0;start_sec=seconds();trying=true;esp_wifi_connect();}
+   }
    if(trying&&!online&&linked&&seconds()-start_sec>=30){
     dhcp_retries++;start_sec=seconds();
     esp_wifi_disconnect();linked=false;
@@ -79,22 +210,52 @@ static esp_err_t report(httpd_req_t *r,bool hotspot){
  snprintf(addr,sizeof addr,IPSTR,IP2STR(&ip.ip));
  cJSON *res=cJSON_CreateObject();
  cJSON_AddNumberToObject(res,"state",status());cJSON_AddNumberToObject(res,"jobs",jobs());
+ extern int web_result(unsigned);
+ cJSON *recent=cJSON_AddArrayToObject(res,"webResults");
+ for(unsigned i=0;i<8;i++){
+  int result=web_result(i);
+  if(result)cJSON_AddItemToArray(recent,cJSON_CreateNumber(result));
+ }
  int t[4];extern void metrics(int *);metrics(t);
  cJSON_AddNumberToObject(res,"net_ms",t[0]);
  cJSON_AddNumberToObject(res,"convert_ms",t[1]);
  cJSON_AddNumberToObject(res,"usb_ms",t[2]);
  cJSON_AddBoolToObject(res,"native_busy",t[3]);
  cJSON_AddBoolToObject(res,"ap",hotspot);
+ cJSON_AddBoolToObject(res,"wifiRecovered",wifi_recovered);
  cJSON_AddStringToObject(res,"ip",addr);
  cJSON_AddStringToObject(res,"ssid",ssid);
+ cJSON_AddStringToObject(res,"apname",apname);
  const char *phase=ip.ip.addr?"online":!trying?"idle":linked?"dhcp":reason?"retry":"joining";
  cJSON_AddStringToObject(res,"phase",phase);
+ cJSON *drivers=cJSON_AddArrayToObject(res,"drivers");
+ for(unsigned i=0;i<DRIVER_COUNT;i++){
+  const driver_entry_t *d=&driver_table[i];
+  cJSON *row=cJSON_CreateObject();
+  cJSON_AddStringToObject(row,"key",d->key);
+  cJSON_AddStringToObject(row,"brand",d->brand);
+  cJSON_AddStringToObject(row,"model",d->model);
+  cJSON_AddStringToObject(row,"usb",d->usb);
+  cJSON_AddBoolToObject(row,"download",d->needs_fw);
+  if(d->needs_fw){
+   cJSON_AddStringToObject(row,"file",d->fw_name);
+   cJSON_AddNumberToObject(row,"bytes",d->fw_bytes);
+  }
+  cJSON_AddItemToArray(drivers,row);
+ }
  diagnostics(res,phase,reason);
  cJSON *diag=cJSON_GetObjectItem(res,"diagnostics");
  if(diag){
   cJSON_AddNumberToObject(diag,"wifiLosses",lost);
   cJSON_AddNumberToObject(diag,"dhcpRetries",dhcp_retries);
   cJSON_AddStringToObject(diag,"partition",esp_ota_get_running_partition()->label);
+  esp_ota_img_states_t boot_state;
+  bool confirmed=esp_ota_get_state_partition(esp_ota_get_running_partition(),&boot_state)==ESP_OK&&boot_state==ESP_OTA_IMG_VALID;
+  cJSON_AddBoolToObject(diag,"bootConfirmed",confirmed);
+  extern void ota_report(cJSON *);
+  ota_report(diag);
+  auto_report(diag);
+  cJSON_AddBoolToObject(diag,"portalDns",portal_dns_ok);
  }
  cJSON_AddNumberToObject(res,"elapsed",seconds()-start_sec);
  cJSON_AddNumberToObject(res,"reason",reason);

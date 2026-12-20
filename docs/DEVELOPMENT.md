@@ -21,12 +21,12 @@ macOS 需 Command Line Tools、CUPS 的 ipptool 和样例、Python 3、Node 20 �
 ## 发布
 
 ```bash
-# V2.2
-python tools/release.py --out ../dist
-# V2.3，私钥必须放在仓库外
+# V2.4，使用新输出目录，私钥必须放在仓库外
 python tools/release.py --out ../dist --key /path/to/private.pem
 ```
 
-在 V2.3 自建发行时可用 `openssl ecparam -name prime256v1 -genkey -noout -out ../private.pem` 创建独立密钥，再用 `openssl ec -in ../private.pem -pubout -out main/release.pem` 导出公钥。私钥限持有人访问。换公钥后须先有线安装对应版本。不要提交私钥，不要在不受信任的 PR 里运行签名。
+脚本默认按 Git 索引文件名从工作区读取源码。先核对新增文件已纳入索引，或用 --source-list 提供核准过的 NUL 分隔相对路径清单。生成后自动比对 OTA、工厂镜像、安装 ZIP 与源码 ZIP。请保留原签名密钥以支持已有设备升级。
+
+在 V2.4 自建发行时可用 `openssl ecparam -name prime256v1 -genkey -noout -out ../private.pem` 创建独立密钥，再用 `openssl ec -in ../private.pem -pubout -out main/release.pem` 导出公钥。私钥限持有人访问。换公钥后须先有线安装对应版本。不要提交私钥，不要在不受信任的 PR 里运行签名。
 
 网页 OTA 包由 128 字节头及 ESP 应用镜像组成。头部包含 PB23OTA1、小端长度、镜像 SHA-256、签名长度、最多 72 字节的 DER 格式 P-256 签名与填充。固件先验证签名，再流式写入备用槽并核对镜像摘要。固件羊只上传 factory 合并镜像，地址 0x0。为每个发行版保留对应源码标签、变更记录和校验值。不要上传开发板读回的 Flash。

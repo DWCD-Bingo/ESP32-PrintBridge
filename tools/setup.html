@@ -6,8 +6,8 @@
 <header><i></i>PrintBridge / ESP32-S3</header>
 <h1>让老打印机连上 Wi-Fi</h1>
 <p>适用于已烧录 PrintBridge 的 ESP32-S3 N16R8。请在电脑上用新版 Chrome 或 Edge 打开本文件，先保持联网。</p>
-<section><h2><b>01</b>备好 1020 启动文件</h2>
-<p>仅限 HP LaserJet 1020 系列。请先阅读 HP 插件许可，确认适用于自己的 HP 设备后自行下载。保留原文件，无需安装或运行。已经有对应 .fw 文件可跳过。</p>
+<section><h2><b>01</b>可选，离线准备 1020 启动文件</h2>
+<p>联网时也可在设备网页按型号获取驱动。下面的链接仅限 HP LaserJet 1020 系列。请先阅读 HP 插件许可，确认适用于自己的 HP 设备后自行下载。保留原文件，无需安装或运行。已经有对应 .fw 文件可跳过。</p>
 <a href="https://developers.hp.com/hp-linux-imaging-and-printing/binary_plugin.html" target="_blank" rel="noopener">查阅 HP 插件说明 ↗</a>　
 <a href="https://www.openprinting.org/download/printdriver/auxfiles/HP/plugins/hp_laserjet_1020.plugin" rel="noopener" target="_blank" class="go">前往 OpenPrinting 下载插件</a>
 <small>文件名 hp_laserjet_1020.plugin。浏览器若自动解压，请改用 Chrome 重新下载并保留原文件。</small></section>
@@ -17,7 +17,7 @@
 <output id="result" aria-live="polite">尚未读取。助手不会向串口写入数据。</output>
 <small>此页仅在本地读取，不上传、保存或显示其他日志。请勿公开截图。</small></section>
 <section><h2><b>03</b>连接板子热点并完成设置</h2>
-<p>记下上面的三项信息。电脑 Wi-Fi 切换到相应的 HP1020 热点，选择保持连接。用网页访问码登录下方页面，导入刚才的文件。展开「选择或更换网络」，填写 2.4 GHz Wi-Fi，等到出现局域网 IP。</p>
+<p>记下上面的三项信息。电脑 Wi-Fi 切换到相应的 HP1020 热点，选择保持连接。用网页访问码登录下方页面，可先导入已下载的文件，或在配网时选择型号并确认插件许可。展开「选择或更换网络」，填写 2.4 GHz Wi-Fi，等到出现局域网 IP。</p>
 <a href="http://192.168.4.1/" target="_blank" rel="noopener" class="go">打开 192.168.4.1 ↗</a>
 <p>把电脑和手机切回家里 Wi-Fi。保持板子独立供电，原生 USB 口通过 OTG 接打印机，等到网页显示「已就绪」再打印。</p></section>
 <footer>PrintBridge · 本地设置助手 · 仅用于可信局域网</footer></main>
@@ -39,7 +39,7 @@ connect.onclick=async()=>{
   while(true){
    const {value,done}=await reader.read();if(done)break;
    buf=(buf+decoder.decode(value,{stream:true})).slice(-2048);
-   const m=buf.match(/PRINTBRIDGE (HP1020-[0-9A-F]{4}) ([a-f0-9]{14}) ([a-f0-9]{10})[\r\n]/);
+   const m=buf.match(/PRINTBRIDGE ([^\s]+) ([0-9a-fA-F]+) ([0-9a-fA-F]+)[\r\n]/);
    if(m){result.textContent='热点名称   '+m[1]+'\n热点密码   '+m[2]+'\n网页访问码 '+m[3];finished=true;break}
   }
   if(!finished)result.textContent='未读到连接信息。请确认已刷对应版本，接在 UART 口，再次读取并按 RST。';

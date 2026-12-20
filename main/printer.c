@@ -19,24 +19,52 @@ static void stage(const char *msg){
 void get_report(usb_report_t *out){
  portENTER_CRITICAL(&guard);*out=shared;portEXIT_CRITICAL(&guard);
 }
+const char *printer_name(void){
+ usb_report_t current;get_report(&current);
+ switch(driver_for(current.vendor,current.product)){
+  case DRIVER_HP1020:return "HP LaserJet 1020 Plus";
+  case DRIVER_HP1018:return "HP LaserJet 1018";
+  case DRIVER_HP1022:return "HP LaserJet 1022";
+  default:return "PrintBridge USB Printer";
+ }
+}
 static usb_host_client_handle_t cl;
 static usb_device_handle_t dev;
 static usb_transfer_t *x;
 static int addr,iface,ep;
 static bool done,removed,claimed,pending;
 static QueueHandle_t queue;
-typedef struct { uint8_t *p; size_t n; } page_t;
+#include "esp_random.h"
+typedef struct { uint8_t *p; size_t n; unsigned ticket; } page_t;
+#define RECENT_WEB 8
+static atomic_int web_done[RECENT_WEB];
+static unsigned next_web;
+static void web_finish(unsigned ticket,bool ok){
+ if(ticket)web_done[next_web++%RECENT_WEB]=ok?(int)ticket:-(int)ticket;
+}
+int web_result(unsigned i){return i<RECENT_WEB?web_done[i]:0;}
 enum {OFF,START,READY,PRINT,FAIL,WRONG,SENT,NEED_DATA};
 static atomic_int state;
 static atomic_int submitted;
 int status(void){ return state; }
 int jobs(void){return submitted;}
-bool submit(uint8_t *p,size_t n){
+static bool enqueue(uint8_t *p,size_t n,unsigned ticket){
  int prev=state;
  if((prev!=READY&&prev!=SENT)||!queue||!atomic_compare_exchange_strong(&state,&prev,PRINT))return false;
- page_t pg={p,n};
+ page_t pg={p,n,ticket};
  if(xQueueSend(queue,&pg,0)!=pdTRUE){state=FAIL;return false;}
  return true;
+}
+bool submit(uint8_t *p,size_t n){return enqueue(p,n,0);}
+unsigned submit_web_page(uint8_t *p,size_t n){
+ unsigned ticket;
+ bool repeat;
+ do{
+  ticket=esp_random()&0x7fffffff;
+  repeat=ticket==0;
+  for(int i=0;i<RECENT_WEB;i++)if(abs(web_done[i])==(int)ticket)repeat=true;
+ }while(repeat);
+ return enqueue(p,n,ticket)?ticket:0;
 }
 static void host(void *arg){
  for(;;){uint32_t ev=0;usb_host_lib_handle_events(portMAX_DELAY,&ev);}
@@ -71,12 +99,25 @@ static int identify(void){
  if(!parse_id(&device.id,x->data_buffer+8,x->actual_num_bytes-8))return -1;
  return device.id.started?1:0;
 }
-static int prepare(int id){
+static const char *fw_stage(driver_id_t d){
+ switch(d){
+  case DRIVER_HP1018:return "发送 HP LaserJet 1018 启动文件";
+  case DRIVER_HP1020:return "发送 HP LaserJet 1020 启动文件";
+  default:return "发送打印机启动文件";
+ }
+}
+static int prepare(int id,driver_id_t d){
  if(id<0){stage("设备未返回有效标识，请检查 USB 线和电源");return FAIL;}
- if(!id){
-  if(!hp_installed()){stage("需要导入 HP 1020 启动文件");return NEED_DATA;}
-  stage("发送 HP 1020 启动文件");
-  if(!sendbytes(hp_data(),HP_BYTES)){stage("启动文件传输失败");return FAIL;}
+ const driver_entry_t *e=driver_lookup(d);
+ if(!e){stage("未适配，仅识别，不发送打印数据");return WRONG;}
+ if(e->needs_fw&&id==0){
+  if(!hp_installed(d)){stage("需要下载打印机官方驱动");return NEED_DATA;}
+  stage(fw_stage(d));
+  uint8_t *fw=hp_copy(d,e->fw_bytes);
+  if(!fw){stage("启动文件已更换或内存不足");return hp_installed(d)?FAIL:NEED_DATA;}
+  bool sent=sendbytes(fw,e->fw_bytes);
+  free(fw);
+  if(!sent){stage("启动文件传输失败");return FAIL;}
   stage("等待打印机启动，约 42 秒");
   int64_t until=esp_timer_get_time()+42000000;
   while(!removed&&esp_timer_get_time()<until)usb_host_client_handle_events(cl,100);
@@ -113,7 +154,7 @@ static int init_device(int a){
  stage("读取 IEEE 1284 标识");
  int id=identify();
  if(!supported(&device)){stage("未适配，仅识别，不发送打印数据");return WRONG;}
- return prepare(id);
+ return prepare(id,driver_for(device.vendor,device.product));
 }
 static bool detach(void){
  // A transfer belongs to the host until its completion callback has run.
@@ -143,16 +184,20 @@ static void printer(void *arg){
   if(removed){
    state=OFF;
    page_t orphan;
-   if(xQueueReceive(queue,&orphan,0))free(orphan.p);
+   if(xQueueReceive(queue,&orphan,0)){web_finish(orphan.ticket,false);free(orphan.p);}
    if(!detach()){vTaskDelay(pdMS_TO_TICKS(30));continue;}
   }
   if(addr&&!dev){int a=addr;addr=0;state=START;state=init_device(a);}
-  if(state==NEED_DATA&&hp_installed()&&!removed){state=START;state=prepare(identify());}
+  if(state==NEED_DATA&&!removed){
+   driver_id_t d=driver_for(device.vendor,device.product);
+   const driver_entry_t *e=driver_lookup(d);
+   if(e&&(!e->needs_fw||hp_installed(d))){state=START;state=prepare(identify(),d);}
+  }
   page_t pg;
   if(xQueueReceive(queue,&pg,0)){
    bool ok=state==PRINT&&sendbytes(pg.p,pg.n);
    free(pg.p);if(ok)submitted++;
-   stage(ok?"上一页已传至 USB":"USB 传输失败");state=ok?SENT:FAIL;
+   stage(ok?"上一页已传至 USB":"USB 传输失败");state=ok?SENT:FAIL;web_finish(pg.ticket,ok);
   }
  }
 }

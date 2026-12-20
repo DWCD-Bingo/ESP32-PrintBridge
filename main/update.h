@@ -1,10 +1,9 @@
 #pragma once
 #include "esp_ota_ops.h"
 #include "esp_app_format.h"
-#include "mbedtls/pk.h"
 #include "mbedtls/sha256.h"
 #include <stdatomic.h>
-extern const uint8_t pub[] asm("_binary_release_pem_start");
+#include "ota_verify.h"
 
 extern bool maintenance_begin(void);
 extern void maintenance_end(void);
@@ -18,31 +17,9 @@ static bool exact(httpd_req_t *r,uint8_t *p,size_t n,int64_t deadline){
  }
  return true;
 }
-static bool authorized(const uint8_t *header,size_t n){
- uint32_t len=0;memcpy(&len,header+8,4);
- if(memcmp(header,"PB23OTA1",8)||len!=n||header[44]<8||header[44]>72)return false;
- mbedtls_pk_context pk;mbedtls_pk_init(&pk);
- bool ok=!mbedtls_pk_parse_public_key(&pk,pub,strlen((const char*)pub)+1) &&
-         !mbedtls_pk_verify(&pk,MBEDTLS_MD_SHA256,header+12,32,header+45,header[44]);
- mbedtls_pk_free(&pk);
- return ok;
-}
-static bool image_target(const uint8_t *data){
- esp_image_header_t hdr;memcpy(&hdr,data,sizeof hdr);
- esp_app_desc_t desc;
- memcpy(&desc,data+sizeof(hdr)+sizeof(esp_image_segment_header_t),sizeof desc);
- unsigned a,b,c;char extra;
- if(hdr.magic!=ESP_IMAGE_HEADER_MAGIC||hdr.chip_id!=CONFIG_IDF_FIRMWARE_CHIP_ID||
-    desc.magic_word!=ESP_APP_DESC_MAGIC_WORD||
-    strncmp(desc.project_name,esp_app_get_description()->project_name,sizeof desc.project_name))return false;
- desc.version[sizeof desc.version-1]=0;
- if(sscanf(desc.version,"%u.%u.%u%c",&a,&b,&c,&extra)!=3)return false;
- unsigned x,y,z;
- if(sscanf(esp_app_get_description()->version,"%u.%u.%u",&x,&y,&z)!=3)return false;
- return a==2 && (b>y || (b==y && c>=z));
-}
 static esp_err_t update(httpd_req_t *r){
- if(!from_ap(r))return httpd_resp_send_err(r,HTTPD_403_FORBIDDEN,"hotspot only");
+ // Both AP and LAN requests reach here after X-Print-Key authentication.
+ // Source interface never substitutes for signature and image checks.
  const esp_partition_t *slot=esp_ota_get_next_update_partition(NULL);
  if(!slot||r->content_len<128+1024||r->content_len>128+slot->size)
   return httpd_resp_send_err(r,HTTPD_400_BAD_REQUEST,"invalid OTA layout or size");

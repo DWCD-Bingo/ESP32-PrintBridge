@@ -18,8 +18,22 @@ int main(void){
  uint8_t all[1025];memset(all,255,sizeof all);
  for(size_t n=0;n<=sizeof all;n++)assert(!parse_id(&id,all,n));
  for(unsigned i=0;i<=65535;i++){
-  assert((driver_for(0x03f0,i)==DRIVER_HP1020)==(i==0x2b17));
-  assert((driver_for(i,0x2b17)==DRIVER_HP1020)==(i==0x03f0));
+  driver_id_t want=DRIVER_NONE;
+  if(i==0x2b17)want=DRIVER_HP1020;
+  else if(i==0x4117)want=DRIVER_HP1018;
+  else if(i==0x2c17||i==0x2d17||i==0x3017)want=DRIVER_HP1022;
+  assert(driver_for(0x03f0,i)==want);
+  assert(driver_for(i,0x2b17)==(i==0x03f0?DRIVER_HP1020:DRIVER_NONE));
+  assert(driver_for(i,0x4117)==(i==0x03f0?DRIVER_HP1018:DRIVER_NONE));
  }
+ const driver_entry_t *e;
+ e=driver_lookup(DRIVER_HP1018);
+ assert(e&&e->needs_fw&&e->fw_bytes==129287&&!strcmp(e->fw_name,"hp_laserjet_1018.fw.gz")&&!strcmp(e->key,"hp1018"));
+ e=driver_lookup(DRIVER_HP1020);
+ assert(e&&e->needs_fw&&e->fw_bytes==128999&&!strcmp(e->fw_name,"hp_laserjet_1020.fw.gz")&&!strcmp(e->key,"hp1020"));
+ e=driver_lookup(DRIVER_HP1022);
+ assert(e&&!e->needs_fw&&!e->fw_bytes&&driver_from_key("hp1022")==e);
+ assert(driver_from_key("hp1018")&&driver_from_key("hp1018")->id==DRIVER_HP1018);
+ assert(!driver_from_key("")&&!driver_from_key("nope")&&!driver_lookup(DRIVER_NONE));
  puts("Device ID / unsupported model / firmware flag / bounds OK");
 }

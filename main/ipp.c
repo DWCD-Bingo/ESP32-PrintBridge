@@ -30,7 +30,12 @@ static int now(void){return esp_timer_get_time()/1000000;}
 static int status(void){return 2;}
 static int now(void){return time(NULL)%1000000;}
 #endif
-#define NAME "HP LaserJet 1020 Plus"
+#ifdef ESP_PLATFORM
+extern const char *printer_name(void);
+#define NAME printer_name()
+#else
+#define NAME "PrintBridge USB Printer"
+#endif
 #define A4 "iso_a4_210x297mm"
 typedef uint8_t U;
 extern int raster(void*,int(*)(void*,U*,int),bool(*)(U*,size_t));
@@ -56,11 +61,12 @@ bool maintenance_begin(void){
 void maintenance_end(void){atomic_flag_clear(&lock);}
 #endif
 static bool ready(void){int s=status();return s==2||s==6;}
-bool web_submit(U *p,size_t n){
+unsigned web_submit(U *p,size_t n){
  if(atomic_flag_test_and_set(&lock))return false;
- bool ok=false;
+ unsigned ok=0;
 #ifdef ESP_PLATFORM
- if(!busy)ok=submit(p,n);
+ extern unsigned submit_web_page(U *,size_t);
+ if(!busy)ok=submit_web_page(p,n);
 #endif
  atomic_flag_clear(&lock);return ok;
 }
@@ -380,14 +386,21 @@ bool start_ipp(void){
  return true;
 }
 void advertise(bool enabled){
- static bool visible=false;
- if(enabled==visible)return;
- if(!enabled){if(mdns_service_remove("_ipp","_tcp")==ESP_OK)visible=false;return;}
- mdns_txt_item_t txt[]={{"txtvers","1"},{"qtotal","1"},{"rp","ipp/print"},{"ty",NAME},{"product","(" NAME ")"},{"pdl","image/urf,image/pwg-raster"},{"URF","W8,RS300,DM1,IS1,OB9"},{"Color","F"},{"Duplex","F"},{"UUID",uuid+9},{"note","ESP32-S3 LAN"}};
- if(mdns_service_add(NAME,"_ipp","_tcp",631,txt,sizeof txt/sizeof *txt)!=ESP_OK)return;
- visible=true;
- ESP_ERROR_CHECK_WITHOUT_ABORT(mdns_service_subtype_add_for_host(NAME,"_ipp","_tcp",NULL,"_universal"));
- ESP_ERROR_CHECK_WITHOUT_ABORT(mdns_service_subtype_add_for_host(NAME,"_ipp","_tcp",NULL,"_print"));
+ static const char *visible;
+ const char *name=NAME;
+ if(visible&&enabled&&!strcmp(visible,name))return;
+ if(visible){
+  if(mdns_service_remove("_ipp","_tcp")!=ESP_OK)return;
+  visible=NULL;
+ }
+ if(!enabled)return;
+ char product[64];snprintf(product,sizeof product,"(%s)",name);
+ mdns_instance_name_set(name);
+ mdns_txt_item_t txt[]={{"txtvers","1"},{"qtotal","1"},{"rp","ipp/print"},{"ty",name},{"product",product},{"pdl","image/urf,image/pwg-raster"},{"URF","W8,RS300,DM1,IS1,OB9"},{"Color","F"},{"Duplex","F"},{"UUID",uuid+9},{"note","ESP32-S3 LAN"}};
+ if(mdns_service_add(name,"_ipp","_tcp",631,txt,sizeof txt/sizeof *txt)!=ESP_OK)return;
+ visible=name;
+ ESP_ERROR_CHECK_WITHOUT_ABORT(mdns_service_subtype_add_for_host(name,"_ipp","_tcp",NULL,"_universal"));
+ ESP_ERROR_CHECK_WITHOUT_ABORT(mdns_service_subtype_add_for_host(name,"_ipp","_tcp",NULL,"_print"));
 }
 #else
 int main(void){signal(SIGPIPE,SIG_IGN);int fd=listen_ipp();if(fd<0)return 1;worker((void*)(intptr_t)fd);}

@@ -1,10 +1,21 @@
 #pragma once
 #include "identity.h"
+#include "drivers/known.h"
 #include "esp_system.h"
 #include "esp_app_desc.h"
 #include "esp_random.h"
 #include "nvs.h"
 static char pin[12],hotkey[16],apname[28];
+// Optional fixed credentials (empty string = keep the random NVS token).
+#ifndef PB_FIXED_PIN
+#define PB_FIXED_PIN "12345678"
+#endif
+#ifndef PB_FIXED_HOTKEY
+#define PB_FIXED_HOTKEY "12345678"
+#endif
+#ifndef PB_FIXED_APNAME
+#define PB_FIXED_APNAME "HP1020-Setup"
+#endif
 static void credentials(void){
  nvs_handle_t h;
  ESP_ERROR_CHECK(nvs_open("printbridge",NVS_READWRITE,&h));
@@ -20,6 +31,9 @@ static void credentials(void){
  for(int i=0;i<7;i++)snprintf(hotkey+i*2,3,"%02x",token[i]);
  for(int i=0;i<5;i++)snprintf(pin+i*2,3,"%02x",token[7+i]);
  snprintf(apname,sizeof apname,"HP1020-%02X%02X",token[12],token[13]);
+ if(PB_FIXED_PIN[0])snprintf(pin,sizeof pin,"%s",PB_FIXED_PIN);
+ if(PB_FIXED_HOTKEY[0])snprintf(hotkey,sizeof hotkey,"%s",PB_FIXED_HOTKEY);
+ if(PB_FIXED_APNAME[0])snprintf(apname,sizeof apname,"%s",PB_FIXED_APNAME);
  // On the physical console. Never include these fields in diagnostics.
  printf("\nPRINTBRIDGE %s %s %s\n",apname,hotkey,pin);
 }
@@ -55,10 +69,18 @@ static void diagnostics(cJSON *res,const char *phase,unsigned why){
  cJSON_AddStringToObject(o,"model",d.id.model);
  cJSON_AddStringToObject(o,"commands",d.id.commands);
  cJSON_AddNumberToObject(o,"interface",d.iface);
- cJSON_AddNumberToObject(o,"protocol",d.proto);
+ cJSON_AddNumberToObject(o,"usbProtocol",d.proto);
  cJSON_AddNumberToObject(o,"bulkOut",d.out);
  cJSON_AddNumberToObject(o,"bulkIn",d.in);
  cJSON_AddBoolToObject(o,"driverMatch",supported(&d));
- cJSON_AddBoolToObject(o,"runtimeStored",hp_installed());
+ const driver_entry_t *de=driver_lookup(driver_for(d.vendor,d.product));
+ cJSON_AddStringToObject(o,"driver",de?de->key:"");
+ cJSON_AddStringToObject(o,"installed",hp_installed_key());
+ const known_model_t *km=known_match(d.vendor,d.product,d.id.make,d.id.model);
+ cJSON_AddStringToObject(o,"knownBrand",km?km->brand:"");
+ cJSON_AddStringToObject(o,"knownModel",km?km->model:"");
+ cJSON_AddStringToObject(o,"printLanguage",km?km->proto:known_proto_from_cmd(d.id.commands));
+ cJSON_AddStringToObject(o,"support",km?(km->status==MODEL_SUPPORTED&&!de?"疑似匹配，USB ID 未适配":de&&de->id!=DRIVER_HP1020?"实验性支持":known_status_text(km->status)):((d.vendor||d.product)?"未收录":""));
+ cJSON_AddBoolToObject(o,"runtimeStored",de&&de->needs_fw&&hp_installed(de->id));
  cJSON_AddBoolToObject(o,"fwver",d.id.started);
 }

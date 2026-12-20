@@ -18,7 +18,9 @@
       "pending": [
         "Windows",
         "2.2.1",
-        "2.3.1"
+        "2.3.1",
+        "2.4.0",
+        "2.4.1"
       ]
     },
     {
@@ -35,7 +37,85 @@
         "macOS",
         "iOS",
         "Android",
-        "Windows"
+        "Windows",
+        "2.4.0",
+        "2.4.1"
+      ]
+    },
+    {
+      "vendor": "HP",
+      "model": "LaserJet 1018",
+      "vid": "03F0",
+      "pid": "4117",
+      "driver": "hp1018",
+      "status": "needs-device-test",
+      "paths": [],
+      "pending": [
+        "2.4.0",
+        "cold-start",
+        "web",
+        "macOS",
+        "iOS",
+        "Android",
+        "Windows",
+        "2.4.1"
+      ]
+    },
+    {
+      "vendor": "HP",
+      "model": "LaserJet 1022",
+      "vid": "03F0",
+      "pid": "2C17",
+      "driver": "hp1022",
+      "status": "needs-device-test",
+      "paths": [],
+      "pending": [
+        "2.4.0",
+        "cold-start",
+        "web",
+        "macOS",
+        "iOS",
+        "Android",
+        "Windows",
+        "2.4.1"
+      ]
+    },
+    {
+      "vendor": "HP",
+      "model": "LaserJet 1022n",
+      "vid": "03F0",
+      "pid": "2D17",
+      "driver": "hp1022",
+      "status": "needs-device-test",
+      "paths": [],
+      "pending": [
+        "2.4.0",
+        "cold-start",
+        "web",
+        "macOS",
+        "iOS",
+        "Android",
+        "Windows",
+        "2.4.1"
+      ]
+    },
+    {
+      "vendor": "HP",
+      "model": "LaserJet 1022nw",
+      "vid": "03F0",
+      "pid": "3017",
+      "driver": "hp1022",
+      "status": "needs-device-test",
+      "paths": [],
+      "pending": [
+        "2.4.0",
+        "cold-start",
+        "web",
+        "macOS",
+        "iOS",
+        "Android",
+        "Windows",
+        "2.4.1"
       ]
     }
   ]

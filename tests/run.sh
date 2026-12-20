@@ -6,7 +6,16 @@ tests/make 0 sgray_8 >tests/input.pwg
 tests/make 1 sgray_8 >tests/input.urf
 tests/server & pid=$!
 trap 'kill $pid' EXIT
-sleep 1
+python3 - <<'PY'
+import socket,time
+deadline=time.monotonic()+10
+while True:
+    try:
+        with socket.create_connection(('127.0.0.1',18632),timeout=.5):break
+    except OSError:
+        if time.monotonic()>deadline:raise
+        time.sleep(.1)
+PY
 kill -0 "$pid"
 url=ipp://127.0.0.1:18632/ipp/print
 t=/usr/share/cups/ipptool

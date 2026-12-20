@@ -7,7 +7,8 @@ assert.equal(ids.length,new Set(ids).size);
 for(const m of js.matchAll(/\$\('([^']+)'\)/g))assert.ok(ids.includes(m[1]),'Missing '+m[1]);
 const assistant=fs.readFileSync('tools/setup.html','utf8').split('<script>')[1].split('</script>')[0];
 new vm.Script(assistant);
-const extract=vm.runInThisContext(fs.readFileSync('main/drivers/hp1020/plugin.js','utf8')+'\nextract1020');
+const extractRaw=vm.runInThisContext(fs.readFileSync('main/drivers/hp1020/plugin.js','utf8')+'\nextractDriver');
+const extract=file=>extractRaw(file,{file:'hp_laserjet_1020.fw.gz',bytes:128999});
 (async()=>{
  await assert.rejects(extract(new Blob([Buffer.from('bad')])));
  if(process.argv[2]){
