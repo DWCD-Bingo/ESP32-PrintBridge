@@ -6,7 +6,7 @@
 
 **V2.4.1 正式版** 主要适配 HP LaserJet 1020 Plus。使用带原生 USB OTG 的 ESP32-S3 N16R8。仅限可信局域网。
 
-[下载正式版](https://github.com/DWCD-Bingo/ESP32-PrintBridge/releases/tag/v2.4.1) · [支持的打印机](compatibility/README.md) · [申请适配或反馈实测](https://github.com/DWCD-Bingo/ESP32-PrintBridge/issues/new/choose) · [参与共建](CONTRIBUTING.md)
+[固件羊 · C9KRM3](https://easyhey.com/share/C9KRM3) · [下载正式版](https://github.com/DWCD-Bingo/ESP32-PrintBridge/releases/tag/v2.4.1) · [支持的打印机](compatibility/README.md) · [申请适配或反馈实测](https://github.com/DWCD-Bingo/ESP32-PrintBridge/issues/new/choose) · [参与共建](CONTRIBUTING.md)
 
 ## V2.4.1 首个公开版
 
