@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "models": [
+    {
+      "vendor": "HP",
+      "model": "LaserJet 1020 Plus",
+      "vid": "03F0",
+      "pid": "2B17",
+      "driver": "hp1020",
+      "status": "baseline-tested",
+      "tested_on": "2.1",
+      "paths": [
+        "web",
+        "macOS",
+        "iOS",
+        "Android"
+      ],
+      "pending": [
+        "Windows",
+        "2.2.0",
+        "2.3.0"
+      ]
+    },
+    {
+      "vendor": "HP",
+      "model": "LaserJet 1020",
+      "vid": "03F0",
+      "pid": "2B17",
+      "driver": "hp1020",
+      "status": "needs-device-test",
+      "paths": [],
+      "pending": [
+        "cold-start",
+        "web",
+        "macOS",
+        "iOS",
+        "Android",
+        "Windows"
+      ]
+    }
+  ]
+}

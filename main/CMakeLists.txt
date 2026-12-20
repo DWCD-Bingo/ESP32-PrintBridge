@@ -1,0 +1,3 @@
+idf_component_register(SRCS "ipp.c" "drivers/hp1020/raster.c" "drivers/hp1020/jbig_ar.c" "station.c" "printer.c" "drivers/hp1020/storage.c" INCLUDE_DIRS "." "drivers/hp1020" REQUIRES usb esp_wifi esp_event esp_netif esp_http_server nvs_flash esp_timer json mbedtls esp_partition esp_app_format mdns
+ EMBED_FILES "pdf.gz" "worker.gz" "web.gz")
+target_compile_options(${COMPONENT_LIB} PRIVATE -O3)

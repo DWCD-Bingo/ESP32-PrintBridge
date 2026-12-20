@@ -1,0 +1,37 @@
+name: 反馈实机测试
+description: 分别填写冷启动、网页、手机、电脑、图片、多页、USB 热插拔和实际出纸结果。
+title: "[实测] "
+body:
+  - type: input
+    id: printer
+    attributes:
+      label: 打印机品牌和完整型号
+    validations:
+      required: true
+  - type: input
+    id: hardware
+    attributes:
+      label: 开发板、固件版本和客户端系统
+      placeholder: ESP32-S3 N16R8 / V2.3.0 / Android
+    validations:
+      required: true
+  - type: textarea
+    id: observations
+    attributes:
+      label: 观察与结果
+      description: 分别填写冷启动、网页、手机、电脑、图片、多页、USB 热插拔和实际出纸结果。
+    validations:
+      required: true
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: 检查过的诊断 JSON
+      description: 仅粘贴脱敏的诊断信息，无法读取时说明现象。
+      render: json
+  - type: checkboxes
+    id: privacy
+    attributes:
+      label: 公开信息确认
+      options:
+        - label: 已删除个人信息、设备序列号、密码和网络标识，没有附带厂商固件或备份。
+          required: true

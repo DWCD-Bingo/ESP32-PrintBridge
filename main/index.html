@@ -1,0 +1,178 @@
+<!doctype html><html lang="zh-CN"><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>HP 1020 · 局域网打印</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;background:#eff2f5;color:#172f3e;max-width:600px;padding:22px 15px 48px;font:16px/1.6 system-ui,sans-serif}
+section{border:1px solid #dce3e8;background:white;border-radius:18px;margin:14px 0;padding:18px}h1,h3,p{margin:6px 0}small,.hint{color:#546776;font-size:14px}b{color:#08765f}button,input{font:inherit;padding:11px;border-radius:9px;width:100%;margin:6px 0}input{border:1px solid #bccad0;min-width:0}button{background:#153949;border:0;color:white;cursor:pointer;font-weight:600}button:disabled{opacity:.4}#go{background:#007a60}canvas{width:146px;display:block;margin:16px auto;box-shadow:0 1px 10px #1232}summary{cursor:pointer}div.row{display:flex;gap:8px;align-items:center}#pg{width:80px}a{color:#006d61}
+#banner{padding:14px;border-radius:12px;margin:12px 0;overflow-wrap:anywhere}#phase{color:inherit;display:block;font-size:18px}.yes{background:#dcf7ea;color:#005f47}.bad{background:#ffeae6;color:#973721}.wait{background:#fff3d7;color:#764906}#lan{font-size:14px;margin:4px 0}#addr{font-weight:700;font-size:20px}select{font:inherit;width:100%;border:1px solid #bccad0;padding:11px;border-radius:9px;background:white;color:#153949}#refresh{width:84px;flex:none;background:#e7eff4;color:#153949}summary{font-weight:600}#scanmsg,#note{display:block;margin:5px 0}
+summary{cursor:pointer;font-weight:650}summary::marker{color:#077962}details p, #stage, #health, #commands {overflow-wrap:anywhere;white-space:pre-line}
+dl{display:grid;grid-template-columns:5em 1fr;gap:6px}dd{margin:0;overflow-wrap:anywhere}dt{color:#61717e}textarea{width:100%;height:10em}#stage{color:#85440d}
+</style>
+<small>ESP32-S3　 /　局域网打印 · V2.2 · 测试版</small><h1>PrintBridge <small> / 1020</small></h1>
+<section id="login"><h3>连接打印机</h3><input id="key" type="password" autocomplete="off" placeholder="输入打印访问码"><button id="enter">进入</button><span id="err"></span></section>
+<main hidden id="panel"><section><b id="state"></b><p id="count" class="hint"></p><div id="banner" aria-live="polite"><b id="phase"></b><div id="lan"></div><a id="addr" hidden></a></div>
+<h3>连接家里的 Wi-Fi</h3><p id="aphelp" class="hint">请连上 HP1020-XXXX 热点，再用浏览器打开 http://192.168.4.1/ 修改配网。</p><div hidden id="setup"><details id="options"><summary>选择或更换网络</summary><div class="row"><select aria-label="附近的无线网络" id="picker"><option value="">选择附近的 Wi-Fi</option></select><button id="refresh">重扫</button></div><small id="scanmsg"></small><input id="ssid" placeholder="或手动输入网络名称" autocapitalize="none" autocorrect="off"><input type="password" id="pass" placeholder="Wi-Fi 密码" autocomplete="off"><button id="save">保存并连接</button><small id="note"></small></details></div></section>
+<section><b id="device"></b><p id="stage"></p>
+<div id="runtime" hidden><h3>首次使用 HP 1020</h3><small id="where"></small>
+<input type="file" id="plugin"><button id="import1020">校验并保存启动文件</button></div><p id="result" role="status"></p>
+<details><summary>设备识别与启动诊断</summary>
+<dl><dt>USB ID</dt><dd id="usb"></dd><dt>指令集</dt><dd id="commands"></dd></dl>
+<p id="health" class="hint"></p>
+<small>导出后请先检查内容，再到 GitHub 提交适配申请。仅包含设备与运行状态。</small>
+<button id="export">导出诊断 JSON</button><textarea id="review" readonly hidden></textarea>
+</details></section>
+<!--UPDATE-->
+<section><h3>单页打印</h3><small>A4 · 黑白 · 文件仅在当前浏览器中转换</small>
+<input type="file" id="file" accept="image/jpeg,image/png,application/pdf"><div id="pages" hidden>页码 <input type="number" id="pg" value="1" min="1"> / <span id="total"></span></div>
+<button id="test">预览测试页</button>
+<canvas id="paper" width="2480" height="3508"></canvas>
+<button disabled id="go">打印当前页</button><div id="msg"></div></section>
+<small>断开打印机后开发板会重启。上传启动固件后约需 42 秒。传输完成后请检查实际出纸。</small></main>
+<script>
+/*ENCODER*/
+/*PLUGIN*/
+/*PANEL*/
+const $=id=>document.getElementById(id),say=s=>$('msg').textContent=s;
+let key,ok=false,busy=false,rendered=false,doc=null,ver=0;
+async function api(url,body){
+ const r=await fetch('/'+url,{method:'POST',headers:{'X-Print-Key':key},body});
+ if(!r.ok)throw Error(r.status===403?'访问码错误':'请求失败 '+r.status);
+ return r.text()
+}
+function controls(){$('go').disabled=busy||!rendered||!ok}
+async function state(){
+ if(polling||connecting||scanning)return; polling=true;
+ try{
+ const v=JSON.parse(await api('state'));
+ showDevice(v);
+ $('login').hidden=true;$('panel').hidden=false;
+ $('state').textContent=['等待 USB 打印机','启动中，请等待约 42 秒','已就绪','正在发送','USB 初始化或传输失败，请重启打印机和板子','USB 型号不匹配','已就绪 · 上一页已发往 USB','等待导入 HP 启动文件'][v.state];
+ if(v.native_busy&&v.state!==3)$('state').textContent='正在处理系统打印任务';
+ ok=!v.native_busy&&[2,6].includes(v.state);$('count').textContent='本次开机已发送 '+v.jobs+' 页';
+ if(v.convert_ms||v.usb_ms){
+  const sec=ms=>(ms/1000).toFixed(2)+' 秒';
+  $('count').textContent+=' · 上次系统打印：等数据 '+sec(v.net_ms)+'，转换 '+sec(v.convert_ms)+'，USB '+sec(v.usb_ms);
+ }
+ if(!connecting)reportWifi(v);
+ }catch(e){ok=false;$('phase').textContent='与开发板失去连接';$('banner').className='bad';$('addr').hidden=true;$('lan').textContent='请检查手机当前 Wi-Fi，重新连接 HP1020-XXXX 以确认进度';$('state').textContent='连接中断，正在重试';$('err').textContent=e.message}
+ polling=false;controls()
+}
+$('enter').onclick=async()=>{key=$('key').value.trim();await state()};
+$('key').onkeydown=e=>{if(e.key==='Enter')$('enter').click()};
+setInterval(()=>{if(!busy&&$('login').hidden)state()},2500);
+let scanned=false,scanning=false,connecting=false,polling=false;
+function reportWifi(v){
+ const success=v.phase==='online'&&v.ip!=='0.0.0.0';
+ const name=v.ssid||'';
+ const failures={201:'找不到网络，请确认 2.4 GHz 已开启',202:'认证失败，请核对密码和加密方式',15:'握手超时，请核对密码和信号',204:'握手超时，请核对密码和信号',203:'路由器未接受连接',200:'与路由器失去联系',210:'加密方式不匹配',211:'请选择 WPA2 或 WPA3 个人网络',212:'信号过弱，请靠近路由器'};
+ const labels={online:'已连接',idle:'未配置家庭 Wi-Fi',joining:'正在连接',dhcp:'正在获取 IP 地址',retry:'连接失败，正在重试'};
+ $('phase').textContent=(labels[v.phase]||'检查连接中')+(name?' · '+name:'');
+ $('banner').className=success?'yes':v.phase==='retry'?'bad':'wait';
+ $('lan').textContent=success?'Mac 和手机连回家中网络后，用浏览器打开下方地址。':v.phase==='retry'?(failures[v.reason]||'请检查网络设置')+'（'+v.reason+'）':v.phase==='dhcp'&&v.elapsed>20?'路由器还没分配地址，请检查 DHCP。':'请等到出现局域网 IP 后再切换网络。';
+ $('addr').hidden=!success;
+ if(success){
+  $('addr').textContent='http://'+v.ip+'/';
+  $('addr').href=$('addr').textContent;
+  $('note').textContent='';
+ }
+ $('setup').hidden=!v.ap;$('aphelp').hidden=!!v.ap;
+ if(!scanned&&v.ap){
+  scanned=true;
+  $('options').open=!success;
+  if(!success&&['idle','retry'].includes(v.phase))scan();
+ }
+}
+async function scan(){
+ if(scanning||connecting)return;
+ scanning=true;$('refresh').disabled=true;$('scanmsg').textContent='正在扫描附近的 2.4 GHz 网络…';
+ try{
+ let list;
+ for(let n=0;n<3;n++){
+  list=JSON.parse(await api('scan'));
+  if(list!==null)break;
+  await new Promise(r=>setTimeout(r,1200));
+ }
+ if(!list)throw Error('设备正忙，请稍后重新扫描。');
+ const picker=$('picker'),old=picker.value;
+ picker.replaceChildren(new Option('选择附近的 Wi-Fi',''));
+ list.sort((a,b)=>b.rssi-a.rssi);
+ for(const row of list){
+  const level=row.rssi>=-60?'强':row.rssi>=-75?'中':'弱';
+  const option=new Option(row.ssid+' · '+(row.supported?level:'暂不支持'),row.ssid);
+  option.disabled=!row.supported;picker.add(option)
+ }
+ picker.add(new Option('手动输入或隐藏网络',''));
+ if(old&&list.some(x=>x.ssid===old))picker.value=old;
+ $('scanmsg').textContent=list.length?'找到 '+list.length+' 个网络 · 只支持 2.4 GHz':'未发现网络，请重扫或手动填写。'
+ }catch(e){$('scanmsg').textContent='扫描未完成，请稍后重扫或手动填写。'}
+ finally{scanning=false;$('refresh').disabled=false}
+}
+$('refresh').onclick=scan;
+$('picker').onchange=()=>{$('ssid').value=$('picker').value;$('pass').value='';$('ssid').hidden=!!$('picker').value;($('picker').value?$('pass'):$('ssid')).focus()};
+$('ssid').oninput=()=>{$('picker').selectedIndex=0};
+$('options').ontoggle=()=>{if($('options').open&&$('picker').options.length===1&&!scanning)scan()};
+$('save').onclick=async()=>{
+ if(connecting||scanning){$('note').textContent='请等扫描完成再提交';return}
+ const s=$('ssid').value,p=$('pass').value;
+ if(!s||new TextEncoder().encode(s).length>32||p.length<8||new TextEncoder().encode(p).length>63){$('note').textContent='请检查网络名称和密码。密码需要 8–63 字节。';return}
+ connecting=true;$('save').disabled=true;$('note').textContent='正在提交，请保持连接…';
+ $('phase').textContent='正在连接 · '+s;$('addr').hidden=true;$('banner').className='wait';$('lan').textContent='等待路由器分配 IP 地址';
+ try{$('note').textContent=await api('wifi',JSON.stringify({s,p}));$('pass').value=''}
+ catch(e){$('note').textContent='热点可能切换了信道，请重新连接 HP1020-XXXX 后查看状态。'}
+ finally{connecting=false;$('save').disabled=false;await state()}
+};
+
+const can=$('paper'),ctx=can.getContext('2d',{willReadFrequently:true});
+function clear(){ctx.fillStyle='white';ctx.fillRect(0,0,2480,3508);ctx.fillStyle='#111'}
+function test(){
+ ++ver;clear();doc=null;$('file').value='';$('pages').hidden=true;
+ ctx.strokeStyle='#111';ctx.lineWidth=5;ctx.strokeRect(150,150,2180,3208);
+ ctx.font='bold 132px sans-serif';ctx.fillText('HP LaserJet 1020 Plus',260,560);
+ ctx.font='84px sans-serif';ctx.fillText('局域网打印测试   /   A4',260,790);
+ ctx.font='52px monospace';ctx.fillText(new Date().toLocaleString(),260,962);
+ for(let i=0;i<8;i++){ctx.fillStyle='rgb('+[i*32,i*32,i*32].join(',')+')';ctx.fillRect(260+i*240,1230,228,210)}
+ for(let i=0;i<24;i++){ctx.fillStyle='#111';ctx.fillRect(260,1700+i*50,1920,i+1)}
+ rendered=true;controls();say('测试页已准备好，点击打印才会发送。')
+}
+$('test').onclick=test;test();
+async function draw(newFile){
+ let id=++ver;
+ rendered=false;controls();say('正在生成预览…');
+ try{
+ const f=$('file').files[0];if(!f)return;
+ if(newFile){doc=null;$('pages').hidden=true;
+ if(f.type==='application/pdf'||/\.pdf$/i.test(f.name)){
+ const pdf=await import('/pdf.mjs');pdf.GlobalWorkerOptions.workerSrc='/worker.mjs';
+ let d=await pdf.getDocument({data:await f.arrayBuffer(),isEvalSupported:false,useSystemFonts:true}).promise;
+ if(id!==ver)return;doc=d;$('pg').value=1;$('pg').max=d.numPages;$('total').textContent=d.numPages;$('pages').hidden=false;
+ }}
+ const tmp=document.createElement('canvas');tmp.width=2480;tmp.height=3508;const c=tmp.getContext('2d');
+ if(doc){let p=await doc.getPage(Number($('pg').value)),v=p.getViewport({scale:1});
+ let view=p.getViewport({scale:Math.min(2240/v.width,3268/v.height)});
+ await p.render({canvasContext:c,viewport:view,transform:[1,0,0,1,(2480-view.width)/2,(3508-view.height)/2]}).promise;
+ }else{let im=await createImageBitmap(f),k=Math.min(2240/im.width,3268/im.height);
+ c.drawImage(im,(2480-im.width*k)/2,(3508-im.height*k)/2,im.width*k,im.height*k);im.close()}
+ if(id!==ver)return;clear();ctx.drawImage(tmp,0,0);rendered=true;say('请核对预览，仅读取当前页。')
+ }catch(e){say('无法预览，请改用 JPG 或 PNG。'+e.message)}
+ controls()
+}
+$('file').onchange=()=>draw(true);$('pg').onchange=()=>draw(false);
+function raster(){
+ const bits=new Uint8Array(620*7016),m=[0,8,2,10,12,4,14,6,3,11,1,9,15,7,13,5];
+ for(let y=0;y<3508;y+=32){
+ const rows=Math.min(32,3508-y),px=ctx.getImageData(0,y,2480,rows).data;
+ for(let r=0;r<rows;r++)for(let i=0;i<2480;i++){
+ let j=(r*2480+i)*4,v=(77*px[j]+150*px[j+1]+29*px[j+2])>>8;
+ if(v>=248)continue;
+ for(let l=0;l<2;l++){let line=(y+r)*2+l,o=line*620+(i>>2);
+ for(let a=0;a<2;a++){let col=i*2+a;
+ if(v<m[(line&3)*4+(col&3)]*16+8)bits[o]|=128>>(col&7)}
+ }
+ }}
+ return laser(bits,4960,7016,new Date().toISOString().replace(/\D/g,'').slice(0,14))
+}
+$('go').onclick=async()=>{
+ if(!ok||busy||!rendered)return;
+ busy=true;controls();say('正在转换为打印机数据…');await new Promise(r=>setTimeout(r,80));
+ try{say(await api('print',raster()))}catch(e){say('未收到确认，请检查出纸后再试。')}
+ busy=false;await state()
+}
+</script></html>

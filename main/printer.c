@@ -1,0 +1,140 @@
+// One task owns the printer, including asynchronous USB completion and removal.
+#include <string.h>
+#include "usb/usb_host.h"
+#include "esp_log.h"
+#include "esp_timer.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
+#include "freertos/queue.h"
+#include "esp_system.h"
+#include "esp_heap_caps.h"
+#include "identity.h"
+#include <stdatomic.h>
+static portMUX_TYPE guard=portMUX_INITIALIZER_UNLOCKED;
+static usb_report_t device,shared;
+static void stage(const char *msg){
+ device.stage=msg;
+ portENTER_CRITICAL(&guard);shared=device;portEXIT_CRITICAL(&guard);
+}
+void get_report(usb_report_t *out){
+ portENTER_CRITICAL(&guard);*out=shared;portEXIT_CRITICAL(&guard);
+}
+static usb_host_client_handle_t cl;
+static usb_device_handle_t dev;
+static usb_transfer_t *x;
+static int addr,iface,ep;
+static bool done,removed;
+static QueueHandle_t queue;
+typedef struct { uint8_t *p; size_t n; } page_t;
+enum {OFF,START,READY,PRINT,FAIL,WRONG,SENT,NEED_DATA};
+static atomic_int state;
+static atomic_int submitted;
+int status(void){ return state; }
+int jobs(void){return submitted;}
+bool submit(uint8_t *p,size_t n){
+ int prev=state;
+ if((prev!=READY&&prev!=SENT)||!queue||!atomic_compare_exchange_strong(&state,&prev,PRINT))return false;
+ page_t pg={p,n};
+ if(xQueueSend(queue,&pg,0)!=pdTRUE){state=FAIL;return false;}
+ return true;
+}
+static void host(void *arg){
+ for(;;){uint32_t ev=0;usb_host_lib_handle_events(portMAX_DELAY,&ev);}
+}
+static void client(const usb_host_client_event_msg_t *m,void *arg){
+ if(m->event==USB_HOST_CLIENT_EVENT_NEW_DEV&&!dev)addr=m->new_dev.address;
+ if(m->event==USB_HOST_CLIENT_EVENT_DEV_GONE && m->dev_gone.dev_hdl==dev)removed=true;
+}
+static void complete(usb_transfer_t *t){done=true;}
+static bool transfer(bool ctrl,int len){
+ done=false;x->num_bytes=len;x->bEndpointAddress=ctrl?0:ep;
+ esp_err_t e=ctrl?usb_host_transfer_submit_control(cl,x):usb_host_transfer_submit(x);
+ if(e!=ESP_OK)return false;
+ int64_t limit=esp_timer_get_time()+30000000;
+ while(!done&&!removed && esp_timer_get_time()<limit)usb_host_client_handle_events(cl,20);
+ return done&&!removed&&x->status==USB_TRANSFER_STATUS_COMPLETED&&(ctrl||x->actual_num_bytes==len);
+}
+static bool sendbytes(const uint8_t *p,size_t n){
+ while(n){
+  int k=n>4096?4096:n;memcpy(x->data_buffer,p,k);
+  if(!transfer(false,k))return false;
+  n-=k;p+=k;
+ }
+ return true;
+}
+static int identify(void){
+ memset(x->data_buffer,0,4096);
+ usb_setup_packet_t *s=(void*)x->data_buffer;
+ s->bmRequestType=0xa1;s->wIndex=(uint16_t)(iface<<8);s->wLength=1024;
+ if(!transfer(true,1032)||x->actual_num_bytes<=10)return -1;
+ if(!parse_id(&device.id,x->data_buffer+8,x->actual_num_bytes-8))return -1;
+ return device.id.started?1:0;
+}
+static int prepare(int id){
+ if(id<0){stage("设备未返回有效标识，请检查 USB 线和电源");return FAIL;}
+ if(!id){
+  if(!hp_installed()){stage("需要导入 HP 1020 启动文件");return NEED_DATA;}
+  stage("发送 HP 1020 启动文件");
+  if(!sendbytes(hp_data(),HP_BYTES)){stage("启动文件传输失败");return FAIL;}
+  stage("等待打印机启动，约 42 秒");
+  int64_t until=esp_timer_get_time()+42000000;
+  while(!removed&&esp_timer_get_time()<until)usb_host_client_handle_events(cl,100);
+  if(removed||identify()!=1){stage("未检测到 FWVER，请检查供电后重新上电");return FAIL;}
+ }
+ stage("打印机就绪");return READY;
+}
+static int init_device(int a){
+ device=(usb_report_t){.iface=-1};stage("读取 USB 描述符");
+ if(usb_host_device_open(cl,a,&dev)!=ESP_OK)return OFF;
+ const usb_device_desc_t *d; const usb_config_desc_t *cfg;
+ if(usb_host_get_device_descriptor(dev,&d)!=ESP_OK)return FAIL;
+ ESP_LOGI("USB","%04x:%04x",d->idVendor,d->idProduct);
+ device.vendor=d->idVendor;device.product=d->idProduct;stage("读取 USB 接口");
+ if(usb_host_get_active_config_descriptor(dev,&cfg)!=ESP_OK)return FAIL;
+ for(int i=0;i<cfg->bNumInterfaces&&!ep;i++){
+  int pos=0;const usb_intf_desc_t *it=usb_parse_interface_descriptor(cfg,i,0,&pos);
+  if(!it||it->bInterfaceClass!=7||it->bInterfaceSubClass!=1)continue;
+  for(int k=0;k<it->bNumEndpoints;k++){
+   int off=pos;
+   const usb_ep_desc_t *p=usb_parse_endpoint_descriptor_by_index(it,k,cfg->wTotalLength,&off);
+   if(!p||(p->bmAttributes&3)!=2)continue;
+   if(p->bEndpointAddress&128)device.in=p->bEndpointAddress;
+   else {ep=device.out=p->bEndpointAddress;iface=device.iface=i;device.proto=it->bInterfaceProtocol;}
+  }
+ }
+ if(!ep){stage("未找到标准 USB 打印接口或输出端点");return WRONG;}
+ stage("申请打印接口");
+ if(usb_host_interface_claim(cl,dev,iface,0)!=ESP_OK)return FAIL;
+ stage("分配 USB 缓冲区");
+ if(usb_host_transfer_alloc(4096,0,&x)!=ESP_OK)return FAIL;
+ x->device_handle=dev;x->callback=complete;
+ stage("读取 IEEE 1284 标识");
+ int id=identify();
+ if(!supported(&device)){stage("未适配，仅识别，不发送打印数据");return WRONG;}
+ return prepare(id);
+}
+static void printer(void *arg){
+ stage("启动 USB 主机");
+ usb_host_config_t hc={.intr_flags=ESP_INTR_FLAG_LEVEL1};
+ if(usb_host_install(&hc)!=ESP_OK){stage("USB 主机初始化失败");state=FAIL;vTaskDelete(NULL);return;}
+ if(xTaskCreate(host,"host",4096,NULL,4,NULL)!=pdPASS){stage("USB 主机任务创建失败");state=FAIL;vTaskDelete(NULL);return;}
+ usb_host_client_config_t cc={.max_num_event_msg=6,.async={.client_event_callback=client}};
+ ESP_ERROR_CHECK(usb_host_client_register(&cc,&cl));
+ stage("等待 USB 打印机");
+ for(;;){
+  usb_host_client_handle_events(cl,10);
+  if(removed){state=OFF;vTaskDelay(300);esp_restart();}
+  if(addr&&!dev){int a=addr;addr=0;state=START;state=init_device(a);}
+  if(state==NEED_DATA&&hp_installed()&&!removed){state=START;state=prepare(identify());}
+  page_t pg;
+  if(xQueueReceive(queue,&pg,0)){
+   bool ok=state==PRINT&&sendbytes(pg.p,pg.n);
+   free(pg.p);if(ok)submitted++;
+   stage(ok?"上一页已传至 USB":"USB 传输失败");state=ok?SENT:FAIL;
+  }
+ }
+}
+void start_printer(void){
+ queue=xQueueCreate(1,sizeof(page_t));
+ if(!queue||xTaskCreate(printer,"printer",6144,NULL,3,NULL)!=pdPASS){state=FAIL;stage("打印队列或任务创建失败");}
+}
