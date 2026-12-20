@@ -2,6 +2,17 @@
 
 适用开发板为 **ESP32-S3 N16R8**，带 16 MB Flash、8 MB 八线 PSRAM、独立 USB 转串口和原生 USB OTG。普通 ESP32、C3、S2、无 PSRAM 板和其他内存组合请勿直接刷。新版为试用版，请保留原有打印方式。
 
+### 新板快速入口
+
+在电脑 Chrome 或 Edge 打开 [固件羊](https://easyhey.com/)，输入 6 位固件码。**仅用于可清空的新板**，首次烧录会擦除 Flash。旧板需要保留配网时请按[有线迁移教程](https://github.com/DWCD-Bingo/ESP32-PrintBridge/blob/main/docs/INSTALL.md)操作。
+
+| 版本 | 固件羊 | 适合场景 | 下载 |
+|---|---|---|---|
+| V2.3.0 试用 | `3SAGRT` | 新装体验、签名 OTA、USB 重连 | [安装包](https://github.com/DWCD-Bingo/ESP32-PrintBridge/releases/download/v2.3.0/PrintBridge-v2.3.0.zip) · [发布说明](https://github.com/DWCD-Bingo/ESP32-PrintBridge/releases/tag/v2.3.0) |
+| V2.2.0 试用 | `9EH9JZ` | 验证设备识别、导出诊断，无 OTA | [安装包](https://github.com/DWCD-Bingo/ESP32-PrintBridge/releases/download/v2.2.0/PrintBridge-v2.2.0.zip) · [发布说明](https://github.com/DWCD-Bingo/ESP32-PrintBridge/releases/tag/v2.2.0) |
+
+安装助手在压缩包的 `tools/setup.html`。固件码仅用于选版本，热点密码和网页访问码由每块板子生成。HP 打印机运行文件需由用户自行获取，详见教程。
+
 ## 先检查手里的设备
 
 - HP LaserJet 1020 Plus 有 V2.1 实机记录。普通 1020 是候选机型，需要核对 03F0:2B17，欢迎反馈。其余机型仅可尝试识别。
@@ -22,7 +33,7 @@
 
 ### 新板在固件羊烧录
 
-1. 打开 [固件羊](https://easyhey.com/)，输入与发布说明对应的 6 位固件码，核对 ESP32-S3、版本和 16 MB 容量。尚无固件码时可直接用下方本地方法。
+1. 打开 [固件羊](https://easyhey.com/)，输入与发布说明对应的 6 位固件码，核对 ESP32-S3、版本和 16 MB 容量。不使用固件码时可直接用下方本地方法。
 2. 选择开发板的 USB 转串口。如果连接失败，按住 BOOT，短按 RST / EN，松开 BOOT，再连接。烧录过程中请勿断电。
 3. 等待校验成功，关闭烧录标签页释放串口，短按 RST。首次启动可能需要几秒。此方式只用于可清空的新板，旧板数据可能丢失。
 4. 如果用其他烧录工具，只有名称包含 factory 的合并镜像写在 **0x0**。不得把 images/app.bin 或 .ota 写在 0x0。

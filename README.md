@@ -10,6 +10,17 @@
 
 [下载试用版](https://github.com/DWCD-Bingo/ESP32-PrintBridge/releases) · [申请适配或反馈实测](https://github.com/DWCD-Bingo/ESP32-PrintBridge/issues/new/choose)
 
+## 新板快速入口
+
+在电脑 Chrome 或 Edge 打开 [固件羊](https://easyhey.com/)，输入 6 位固件码。**仅用于可清空的新板**，首次烧录会擦除 Flash。旧板需要保留配网时请按[有线迁移教程](https://github.com/DWCD-Bingo/ESP32-PrintBridge/blob/main/docs/INSTALL.md)操作。
+
+| 版本 | 固件羊 | 适合场景 | 下载 |
+|---|---|---|---|
+| V2.3.0 试用 | `3SAGRT` | 新装体验、签名 OTA、USB 重连 | [安装包](https://github.com/DWCD-Bingo/ESP32-PrintBridge/releases/download/v2.3.0/PrintBridge-v2.3.0.zip) · [发布说明](https://github.com/DWCD-Bingo/ESP32-PrintBridge/releases/tag/v2.3.0) |
+| V2.2.0 试用 | `9EH9JZ` | 验证设备识别、导出诊断，无 OTA | [安装包](https://github.com/DWCD-Bingo/ESP32-PrintBridge/releases/download/v2.2.0/PrintBridge-v2.2.0.zip) · [发布说明](https://github.com/DWCD-Bingo/ESP32-PrintBridge/releases/tag/v2.2.0) |
+
+安装助手在压缩包的 `tools/setup.html`。固件码仅用于选版本，热点密码和网页访问码由每块板子生成。HP 打印机运行文件需由用户自行获取，详见教程。
+
 ## 我家的打印机能用吗？
 
 | 设备 | 结论 |
